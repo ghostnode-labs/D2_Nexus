@@ -27,7 +27,7 @@
         ['Welt', [['vendors', '🛒', 'Händler'], ['xur', '👁', 'Xûr']]],
         ['Gemeinschaft', [['clan', '🛡', 'Clan'], ['friends', '👥', 'Freunde'], ['search', '🔎', 'Spielersuche']]],
         ['Statistik', [['activities', '📜', 'Aktivitäten'], ['stats', '📊', 'Statistik']]],
-        ['Mehr', [['plugins', '🧩', 'Plugins & Marktplatz'], ['card', '🪪', 'Hüter-Karte'], ['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
+        ['Mehr', [['db', '🗃', 'Waffen-Datenbank'], ['plugins', '🧩', 'Plugins & Marktplatz'], ['card', '🪪', 'Hüter-Karte'], ['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
     ];
     const NEED_LOGIN = new Set(['inventory', 'loadouts', 'optimizer', 'vaultclean', 'season', 'triumphs', 'collections', 'vendors', 'clan', 'friends', 'activities', 'stats', 'raids', 'card']);
 
@@ -89,7 +89,7 @@
         season: 'Saison-Rang und Fortschritt', triumphs: 'Triumph-Punkte, Siegel und Titel', collections: 'Was du schon gesammelt hast',
         vendors: 'Alle Händler mit Angeboten und Preisen', xur: 'Was Xûr diese Woche verkauft', clan: 'Clan-Mitglieder und wer gerade online ist',
         friends: 'Deine Bungie-Freunde', search: 'Andere Hüter per Bungie-Name finden', activities: 'Verlauf mit Spielberichten',
-        stats: 'Lebenslange PvE/PvP-Statistik', plugins: 'Erweiterungen installieren – gemeinsamer Marktplatz mit VRC Nexus', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
+        stats: 'Lebenslange PvE/PvP-Statistik', db: 'Alle Waffen & Rüstungen mit möglichen Perks, Werten und empfohlenen Rolls', plugins: 'Erweiterungen installieren – gemeinsamer Marktplatz mit VRC Nexus', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
     };
     const titleOf = p => { if (p === 'player') return ['Gemeinschaft', S.player && S.player.name ? S.player.name : 'Hüter-Profil']; for (const [sec, items] of NAV) for (const [k, , n] of items) if (k === p) return [sec, n]; return ['', p]; };
     async function go(p) {
@@ -196,6 +196,7 @@
         const statNames = S.inv.statNames || {};
         let h = '<div class="dt-head t' + i.tier + '"><button class="x" data-act="close">✕</button><h3>' + esc(i.name) + '</h3><div class="small">' + esc(i.type) + ' · ' + esc(i.tierName) + (i.damageName ? ' · ' + esc(i.damageName) : '') + '</div>'
             + (i.power ? '<div style="font-size:1.8rem;font-weight:700;margin-top:4px">✦ ' + i.power + '</div>' : '') + '</div><div class="dt-body">';
+        h += '<button class="btn small" style="margin-bottom:8px" data-act="ipop" data-hash="' + i.hash + '" data-iid="' + esc(i.id) + '">⤢ Großansicht · alle Perks</button>';
         h += '<div class="muted small">Ort: ' + esc(owner) + (i.equipped ? ' · ausgerüstet' : '') + (i.crafted ? ' · gefertigt' : '') + (i.masterwork ? ' · Meisterwerk' : '') + '</div>';
         h += '<h5>Verschieben</h5><div class="row">' + chars.map(c => '<button class="btn ghost small" data-act="move" data-id="' + esc(i.id) + '" data-t="' + esc(c.id) + '"' + (i.transferable ? '' : ' disabled') + '>→ ' + esc(c.className) + '</button>'
             + ((i.classType === 3 || i.classType === c.classType) && i.canEquip ? '<button class="btn small" data-act="equipto" data-id="' + esc(i.id) + '" data-t="' + esc(c.id) + '">Ausrüsten</button>' : '')).join('')
@@ -583,7 +584,7 @@
         let out = '<div class="row small" style="margin-bottom:12px">' + S.cache.trail.map((t, k) => (k ? ' › ' : '') + '<a href="#" data-act="node" data-h="' + t.hash + '">' + esc(t.name || 'Start') + '</a>').join('') + '</div>';
         if (n.nodes.length) out += '<div class="grid sm">' + n.nodes.map(c => '<div class="panel" data-act="node" data-h="' + c.hash + '" style="cursor:pointer"><div class="row">' + (c.icon ? '<img src="' + esc(img(c.icon)) + '" style="width:36px">' : '') + '<b>' + esc(c.name) + '</b></div>' + (c.progress ? '<div class="muted small" style="margin-top:6px">' + c.progress.done + ' / ' + c.progress.total + '</div><div class="bar"><i style="width:' + Math.round(c.progress.done / Math.max(1, c.progress.total) * 100) + '%"></i></div>' : '') + '</div>').join('') + '</div>';
         if (n.records.length) out += '<div class="list" style="margin-top:12px">' + n.records.map(r => '<div class="li">' + (r.icon ? '<img src="' + esc(img(r.icon)) + '">' : '') + '<div class="grow"><div class="n">' + esc(r.name) + (r.done ? ' <span class="ok">✔</span>' : '') + '</div><div class="muted small">' + esc(r.desc) + '</div>' + r.objectives.map(o => '<div class="small">' + esc(o.name) + ' ' + num(o.progress) + ' / ' + num(o.total) + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(o.progress / Math.max(1, o.total) * 100)) + '%"></i></div>').join('') + '</div><div class="muted small">' + (r.score ? r.score + ' P.' : '') + '</div></div>').join('') + '</div>';
-        if (n.collectibles.length) out += '<div class="muted small" style="margin:12px 0 6px">' + n.collectibles.filter(c => c.owned).length + ' / ' + n.collectibles.length + ' gesammelt</div><div class="coll">' + n.collectibles.map(c => '<div class="it t' + (c.tier || 5) + (c.owned ? '' : ' missing') + '" title="' + esc(c.name + (c.source ? ' – ' + c.source : '')) + '" style="background-image:url(\'' + esc(img(c.icon)) + '\')"></div>').join('') + '</div>';
+        if (n.collectibles.length) out += '<div class="muted small" style="margin:12px 0 6px">' + n.collectibles.filter(c => c.owned).length + ' / ' + n.collectibles.length + ' gesammelt</div><div class="coll">' + n.collectibles.map(c => '<div class="it t' + (c.tier || 5) + (c.owned ? '' : ' missing') + '"' + (c.item ? ' data-act="ipop" data-hash="' + c.item + '"' : '') + ' title="' + esc(c.name + (c.source ? ' – ' + c.source : '')) + '" style="background-image:url(\'' + esc(img(c.icon)) + '\')"></div>').join('') + '</div>';
         view(out);
     }
 
@@ -598,7 +599,7 @@
         view(out);
     };
     const vendorCard = v => '<div class="panel"><div class="row" style="margin-bottom:8px">' + (v.icon ? '<img src="' + esc(img(v.icon)) + '" style="width:44px;border-radius:6px">' : '') + '<div><b>' + esc(v.name) + '</b><div class="muted small">' + esc(v.subtitle) + (v.refresh ? ' · neu in ' + esc(until(v.refresh)) : '') + '</div></div></div><div class="list">'
-        + v.sales.slice(0, 30).map(s => '<div class="li"><img src="' + esc(img(s.icon)) + '" style="border:2px solid ' + (s.exotic ? 'var(--exotic)' : s.tier === 5 ? 'var(--legendary)' : 'var(--line)') + '"><div class="grow"><div class="n">' + esc(s.name) + (s.qty > 1 ? ' ×' + s.qty : '') + '</div><div class="muted small">' + esc(s.type) + '</div></div><div class="small" style="text-align:right">' + s.costs.map(c => num(c.qty) + ' ' + esc(c.name)).join('<br>') + '</div></div>').join('') + '</div></div>';
+        + v.sales.slice(0, 30).map(s => '<div class="li" data-act="ipop" data-hash="' + s.hash + '" style="cursor:pointer"><img src="' + esc(img(s.icon)) + '" style="border:2px solid ' + (s.exotic ? 'var(--exotic)' : s.tier === 5 ? 'var(--legendary)' : 'var(--line)') + '"><div class="grow"><div class="n">' + esc(s.name) + (s.qty > 1 ? ' ×' + s.qty : '') + '</div><div class="muted small">' + esc(s.type) + '</div></div><div class="small" style="text-align:right">' + s.costs.map(c => num(c.qty) + ' ' + esc(c.name)).join('<br>') + '</div></div>').join('') + '</div></div>';
     PAGES.xur = async () => {
         loading();
         const x = await api('xur');
@@ -708,7 +709,7 @@
             + '<button class="btn ghost small" data-act="profile" data-t="' + esc(p.membershipType) + '" data-id="' + esc(p.membershipId) + '">⟳</button></div></div>';
         if (p.status || p.bio) out += '<div class="panel" style="margin-top:14px"><div class="ptitle">// Über</div>' + (p.status ? '<div style="margin-bottom:6px"><i>„' + esc(p.status) + '“</i></div>' : '') + (p.bio ? '<div class="small" style="white-space:pre-wrap">' + esc(p.bio) + '</div>' : '') + '</div>';
         out += '<div class="ptitle" style="margin:16px 0 8px">// Charaktere</div><div class="prof-chars">' + p.characters.map(c => '<div class="panel prof-char"><div class="char" style="background-image:url(\'' + esc(img(c.emblemBg)) + '\')"><div><div class="cn">' + esc(c.className) + (c.titleName ? ' <span class="small" style="color:var(--gold)">„' + esc(c.titleName) + '“</span>' : '') + '</div><div class="cs">' + esc(c.race) + ' · ' + (c.activity ? '▶ ' + esc(c.activity.name) : esc(ago(c.lastPlayed))) + '</div></div><div class="pl">✦' + esc(c.light) + '</div></div>'
-            + (c.equipment.length ? '<div class="prof-eq">' + c.equipment.map(i => '<div class="prof-it' + (i.exotic ? ' ex' : '') + '" data-tip="' + esc((SLOT_NAMES[i.slot] || '') + ': ' + i.name + (i.type ? ' · ' + i.type : '')) + '"><img src="' + esc(img(i.icon)) + '" alt=""><span>' + esc(i.name) + '</span></div>').join('') + '</div>' : '<div class="muted small" style="padding:8px">Ausrüstung nicht öffentlich.</div>')
+            + (c.equipment.length ? '<div class="prof-eq">' + c.equipment.map(i => '<div class="prof-it' + (i.exotic ? ' ex' : '') + '" data-act="ipop" data-hash="' + i.hash + '" data-iid="' + esc(i.id || '') + '" data-t="' + esc(p.membershipType) + '" data-mid="' + esc(p.membershipId) + '" style="cursor:pointer" data-tip="' + esc((SLOT_NAMES[i.slot] || '') + ': ' + i.name + (i.type ? ' · ' + i.type : '')) + '"><img src="' + esc(img(i.icon)) + '" alt=""><span>' + esc(i.name) + '</span></div>').join('') + '</div>' : '<div class="muted small" style="padding:8px">Ausrüstung nicht öffentlich.</div>')
             + '<div class="muted small" style="padding:4px 8px 0">' + num(Math.round(c.minutes / 60)) + ' Std. gespielt</div></div>').join('') + '</div>';
         if (p.stats) {
             const L = [['activitiesCleared', 'Aktivitäten geschafft'], ['kills', 'Kills'], ['deaths', 'Tode'], ['killsDeathsRatio', 'K/D'], ['efficiency', 'Effizienz'], ['bestSingleGameKills', 'Beste Runde (Kills)'], ['longestKillSpree', 'Längste Serie'], ['secondsPlayed', 'Spielzeit']];
@@ -718,6 +719,75 @@
         if (p.privateParts.length) out += '<p class="muted small" style="margin-top:12px">Nicht öffentlich: ' + esc(p.privateParts.join(', ')) + ' (Privatsphäre-Einstellung auf Bungie.net).</p>';
         view(out);
     };
+
+    /* ---------- Waffen- & Rüstungs-Popup ---------- */
+    const DMG_IC = { 1: '⚪', 2: '⚡', 3: '🔥', 4: '🟣', 6: '❄', 7: '🟢' };
+    const TIER_N = { 6: 'Exotisch', 5: 'Legendär', 4: 'Selten', 3: 'Ungewöhnlich', 2: 'Gewöhnlich' };
+    async function openPop(hash, inst) {
+        closePop();
+        const back = document.createElement('div'); back.id = 'ipop'; back.className = 'ipop-back'; back.dataset.act = 'ipop-close';
+        back.innerHTML = '<div class="ipop"><div class="loading" style="padding:60px">Lade Gegenstand …</div></div>';
+        document.body.appendChild(back);
+        let d;
+        try { d = await api('itemFull', hash, inst || {}); } catch (e) { back.querySelector('.ipop').innerHTML = '<div class="panel empty bad">' + esc(e.message) + '</div>'; return; }
+        if (!document.getElementById('ipop')) return;
+        back.querySelector('.ipop').outerHTML = popHtml(d);
+    }
+    function closePop() { const x = document.getElementById('ipop'); if (x) x.remove(); }
+    function popHtml(d) {
+        const max = s => /Magazin|Magazine|Munition|Ammo|Ladezeit|Charge/i.test(s.name) ? Math.max(100, s.value) : 100;
+        const sub = [d.type, TIER_N[d.tier] || d.tierName, d.damageName && (DMG_IC[d.damage] || '') + ' ' + d.damageName, d.ammo && '🔫 ' + d.ammo, d.armor && d.className].filter(Boolean).map(esc).join(' · ');
+        let h = '<div class="ipop t' + (d.tier || 5) + '" role="dialog" aria-label="' + esc(d.name) + '">'
+            + '<div class="ip-head"' + (d.screenshot ? ' style="background-image:linear-gradient(90deg, rgba(8,10,16,.95) 30%, rgba(8,10,16,.55)), url(\'' + esc(img(d.screenshot)).replace(/'/g, '') + '\')"' : '') + '>'
+            + '<button class="x" data-act="ipop-close" title="Schließen (Esc)">✕</button>'
+            + '<div class="ip-icon" style="background-image:url(\'' + esc(img(d.icon)) + '\')">' + (d.watermark ? '<i style="background-image:url(\'' + esc(img(d.watermark)) + '\')"></i>' : '') + '</div>'
+            + '<div class="ip-title"><h2>' + esc(d.name) + '</h2><div class="ip-sub">' + sub + '</div>'
+            + (d.power ? '<div class="ip-power">✦ ' + d.power + (d.instFrom === 'other' ? ' <small>(dieses Exemplar)</small>' : d.instFrom === 'mine' ? ' <small>(dein Exemplar)</small>' : '') + '</div>' : '')
+            + (d.flavor ? '<div class="ip-flavor">„' + esc(d.flavor) + '“</div>' : '') + '</div></div><div class="ip-body"><div class="ip-left">';
+        if (d.intrinsic) h += '<div class="ip-intr"><img src="' + esc(img(d.intrinsic.icon)) + '" alt=""><div><b>' + esc(d.intrinsic.name) + '</b><div class="small muted">' + esc(d.intrinsic.desc) + '</div></div></div>';
+        if (d.stats.length) h += '<h5>Werte</h5>' + d.stats.map(st => '<div class="stat"><span class="muted">' + esc(st.name) + '</span><div class="bar"><i style="width:' + Math.min(100, st.value / max(st) * 100) + '%"></i></div><b>' + st.value + '</b></div>').join('')
+            + (d.armor && d.stats.length ? '<div class="small muted" style="margin-top:4px">Summe ' + d.stats.reduce((a, x) => a + (x.value || 0), 0) + '</div>' : '');
+        if (d.source || d.season) h += '<h5>Herkunft</h5><div class="small">' + esc(d.source || '–') + '</div>' + (d.season ? '<div class="small muted">' + esc(d.season) + '</div>' : '');
+        if (d.desc && !d.columns.length) h += '<h5>Beschreibung</h5><div class="small">' + esc(d.desc) + '</div>';
+        h += '</div><div class="ip-right">';
+        if (d.columns.length) {
+            h += '<h5>' + (d.columns.some(c => c.random) ? 'Mögliche Perks' : 'Perks') + ' <span class="muted small">' + (d.plugged.length ? '▣ = dieses Exemplar · ' : '') + (d.recommended && d.recommended.length ? '⭐ = empfohlen · ' : '') + '♥ = Lieblings-Perk</span></h5><div class="ip-cols">'
+                + d.columns.map(c => '<div class="ip-col"><div class="ip-colh">' + esc(c.name) + '</div>' + c.perks.map(p => '<div class="ip-perk' + (p.cur ? ' cur' : '') + (p.god ? ' god' : '') + '" data-tip="' + esc(p.name + (p.desc ? ' – ' + p.desc : '')) + '">'
+                    + '<img src="' + esc(img(p.icon)) + '" alt=""><span>' + esc(p.name) + '</span>' + (p.god ? '<em>⭐</em>' : '') + (p.fav ? '<em>♥</em>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
+        }
+        if (d.recommended && d.recommended.length) h += '<h5>⭐ Empfohlene Rolls <span class="muted small">(Community-Wunschliste)</span></h5>' + d.recommended.map(r => '<div class="ip-rec"><b>' + r.perks.map(esc).join(' + ') + '</b>' + (r.notes ? '<div class="small muted">' + esc(r.notes) + '</div>' : '') + '</div>').join('');
+        if (d.own && d.own.length) {
+            const where = o => o.owner === 'vault' ? 'Tresor' : ((S.chars && S.chars.characters.find(c => c.id === o.owner)) || {}).className || 'Charakter';
+            h += '<h5>🎒 Deine Exemplare (' + d.own.length + ')</h5><div class="ip-own">' + d.own.sort((a, b) => (b.match || 0) - (a.match || 0) || b.power - a.power).map(o => '<div class="li"><div class="grow"><b>✦ ' + o.power + '</b> <span class="muted small">' + esc(where(o)) + (o.equipped ? ' · ausgerüstet' : '') + (o.locked ? ' · 🔒' : '') + (o.total ? ' · Summe ' + o.total : '') + '</span>'
+                + (o.match !== undefined ? '<div class="small ' + (o.match === 100 ? 'ok' : o.match >= 75 ? 'warn' : 'muted') + '">' + (o.match === 100 ? '⭐ God-Roll' : o.match + ' % eines empfohlenen Rolls') + '</div>' : '') + '</div>'
+                + '<button class="btn ghost small" data-act="ipop" data-hash="' + d.hash + '" data-iid="' + esc(o.id) + '">Perks</button><button class="btn small" data-act="ipop-inv" data-id="' + esc(o.id) + '">Im Inventar</button></div>').join('') + '</div>';
+        } else if (S.settings && S.settings.loggedIn && (d.weapon || d.armor)) h += '<h5>🎒 Deine Exemplare</h5><div class="small muted">Du besitzt diesen Gegenstand gerade nicht.</div>';
+        h += '</div></div><div class="ip-foot"><button class="btn ghost small" data-act="ipop-db" data-q="' + esc(d.name) + '">🗃 In der Datenbank</button>'
+            + (d.own && d.own.length ? '<button class="btn ghost small" data-act="ipop-search" data-q="' + esc(d.name) + '">🔎 Im Inventar filtern</button>' : '') + '<span class="muted small" style="margin-left:auto">Hash ' + d.hash + '</span></div></div>';
+        return h;
+    }
+
+    /* ---------- 🗃 Waffen- & Rüstungs-Datenbank ---------- */
+    S.db = { q: '', kind: 'all', tier: 'all', cls: '', dmg: '' };
+    PAGES.db = async () => {
+        const f = S.db;
+        view('<div class="panel" style="margin-bottom:12px"><div class="row"><input id="db-q" placeholder="Name oder Typ, z. B. „Handfeuerwaffe“, „Gjallarhorn“ …" value="' + esc(f.q) + '" style="flex:3 1 260px">'
+            + '<select id="db-kind"><option value="all">Alles</option><option value="weapon"' + (f.kind === 'weapon' ? ' selected' : '') + '>Waffen</option><option value="armor"' + (f.kind === 'armor' ? ' selected' : '') + '>Rüstung</option></select>'
+            + '<select id="db-tier"><option value="all">Legendär + Exotisch</option><option value="exotic"' + (f.tier === 'exotic' ? ' selected' : '') + '>Nur Exotisch</option><option value="legendary"' + (f.tier === 'legendary' ? ' selected' : '') + '>Nur Legendär</option></select>'
+            + '<select id="db-dmg"><option value="">Jedes Element</option>' + [[1, 'Kinetisch'], [2, 'Arkus'], [3, 'Solar'], [4, 'Leere'], [6, 'Stasis'], [7, 'Strang']].map(([k, n]) => '<option value="' + k + '"' + (String(f.dmg) === String(k) ? ' selected' : '') + '>' + DMG_IC[k] + ' ' + n + '</option>').join('') + '</select>'
+            + '<select id="db-cls"><option value="">Jede Klasse</option>' + ['Titan', 'Jäger', 'Warlock'].map((n, k) => '<option value="' + k + '"' + (String(f.cls) === String(k) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+            + '<button class="btn" data-act="db-go">Suchen</button></div><div class="muted small" style="margin-top:6px">Alle Waffen und Rüstungen aus dem Destiny-Manifest – Klick öffnet die Großansicht mit allen möglichen Perks, Werten, Herkunft und empfohlenen Rolls.</div></div><div id="db-res"><div class="loading">Suche …</div></div>');
+        dbSearch();
+    };
+    async function dbSearch() {
+        const el = $('#db-res'); if (!el) return;
+        try {
+            const r = await api('itemSearch', S.db.q, { kind: S.db.kind, tier: S.db.tier, cls: S.db.cls, dmg: S.db.dmg });
+            el.innerHTML = r.items.length ? '<div class="muted small" style="margin-bottom:8px">' + (r.total > r.items.length ? r.items.length + ' von ' + r.total + '+ Treffern – genauer suchen' : r.items.length + ' Treffer') + '</div><div class="db-grid">'
+                + r.items.map(i => '<div class="db-it t' + (i.tier || 5) + '" data-act="ipop" data-hash="' + i.hash + '"><div class="it t' + (i.tier || 5) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')">' + (i.wm ? '<div class="wm" style="background-image:url(\'' + esc(img(i.wm)) + '\')"></div>' : '') + '</div><div><div class="n">' + esc(i.name) + '</div><div class="muted small">' + (i.weapon && DMG_IC[i.dmg] ? DMG_IC[i.dmg] + ' ' : '') + esc(i.type) + '</div></div></div>').join('') + '</div>'
+                : '<div class="panel empty">Nichts gefunden.</div>';
+        } catch (e) { el.innerHTML = '<div class="panel bad">' + esc(e.message) + '</div>'; }
+    }
 
     /* ---------- Aktivitäten & Statistik ---------- */
     const MODES = [[0, 'Alle'], [4, 'Raid'], [82, 'Dungeon'], [5, 'Schmelztiegel'], [63, 'Gambit'], [18, 'Strikes'], [46, 'Dämmerung'], [7, 'PvE']];
@@ -847,6 +917,12 @@
     }
 
     /* ---------- Ereignisse ---------- */
+    document.addEventListener('contextmenu', e => {
+        const t = e.target.closest('[data-act="item"][data-hash]');
+        if (!t) return;
+        e.preventDefault(); hideHover();
+        openPop(Number(t.dataset.hash), { iid: t.dataset.id });
+    });
     document.addEventListener('click', async e => {
         const el = e.target.closest('[data-act]');
         if (!el || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return;
@@ -947,6 +1023,12 @@
                 case 'act-mode': S.cache.actMode = Number(el.dataset.m); return go('activities');
                 case 'pgcr': return showPgcr(el.dataset.id);
                 case 'whatdoing': return whatDoing(el.dataset.t, el.dataset.id);
+                case 'ipop': { e.stopPropagation(); const inst = el.dataset.iid ? { iid: el.dataset.iid, t: el.dataset.t || 0, mid: el.dataset.mid || '' } : {}; return openPop(Number(el.dataset.hash), inst); }
+                case 'ipop-close': if (e.target === el || el.classList.contains('x')) closePop(); return;
+                case 'ipop-db': closePop(); S.db.q = el.dataset.q; return go('db');
+                case 'ipop-search': closePop(); S.search = el.dataset.q; $('#search').value = el.dataset.q; return go('inventory');
+                case 'ipop-inv': { closePop(); const id = el.dataset.id; await go('inventory'); return openItem(id); }
+                case 'db-go': S.db = { q: $('#db-q').value.trim(), kind: $('#db-kind').value, tier: $('#db-tier').value, cls: $('#db-cls').value, dmg: $('#db-dmg').value }; return dbSearch();
                 case 'profile': S.player = { t: el.dataset.t, id: el.dataset.id, back: S.page !== 'player' ? S.page : (S.player && S.player.back) || 'friends' }; return go('player');
                 case 'profile-back': return go((S.player && S.player.back) || 'friends');
                 case 'ps-go': return playerSearch();
@@ -998,6 +1080,7 @@
         if (e.altKey && /^[1-9]$/.test(e.key)) { const n = NAV.flatMap(([, items]) => items)[Number(e.key) - 1]; if (n) { e.preventDefault(); go(n[0]); } }
         if (!typing && e.key === '?') help();
         if (!typing && (e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.altKey) ghostSay(true);
+        if (e.key === 'Escape' && document.getElementById('ipop')) { closePop(); return; }
         if (e.key === 'Escape') { hideHover(); closeDetail(); if (S.page === 'inventory') renderInventory(); }
         if (e.key === 'Enter' && e.target.id === 'ps-q') playerSearch();
         if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'chat-text') { e.preventDefault(); chatSend(); }

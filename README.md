@@ -6,6 +6,17 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.9.0
+
+- **Weapon & armor popup**: a large detail view for any weapon or armor piece. Open it by clicking an item on a guardian profile, at vendors and Xûr, in collections or in the item database. In the inventory, right-click an item or use "⤢ Großansicht".
+  - Shows the screenshot banner, icon with season watermark, type, rarity, element, ammo type, power and flavor text.
+  - Shows the intrinsic frame or exotic perk, all stats as bars, and the source and season.
+  - **All possible perks per column**: barrel, magazine, traits and so on. The perks of the opened copy are highlighted (also for other guardians' items, if their privacy allows it), ⭐ marks perks from the community wish list and ♥ marks your favorite perks.
+  - **Recommended rolls** with notes.
+  - **Your copies** of the item with power, location and how close each is to a recommended roll (⭐ god roll / %), with buttons to open them in the inventory.
+- **🗃 Weapon database** (menu "Mehr"): search all legendary and exotic weapons and armor in the Destiny manifest by name or type. Filter by weapons/armor, rarity, element and class. No sign-in needed.
+- Full item definitions and perk sets are loaded on demand from the Bungie API and kept in memory.
+
 ### New in 0.8.0
 
 - **Guardian profiles**, like the profile view in VRC Nexus. Open one from the right sidebar (click a person → 👤 Profil), the Friends page, the clan list or the player search. A profile shows:

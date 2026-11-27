@@ -420,7 +420,7 @@ class D2 {
             let titleName = '';
             if (c.titleRecordHash) { const rd = await this.m.get('DestinyRecordDefinition', c.titleRecordHash).catch(() => null); titleName = rd && rd.tt || ''; }
             const eq = ((equip[c.characterId] || {}).items || []).filter(i => SLOTS.includes(i.bucketHash)).sort((x, y) => SLOTS.indexOf(x.bucketHash) - SLOTS.indexOf(y.bucketHash))
-                .map(i => { const d = items[i.itemHash] || {}; return { hash: i.itemHash, name: d.n || '', icon: d.i || '', type: d.t || '', exotic: !!d.ex, tier: d.tier || 0, slot: i.bucketHash }; });
+                .map(i => { const d = items[i.itemHash] || {}; return { hash: i.itemHash, id: i.itemInstanceId || '', name: d.n || '', icon: d.i || '', type: d.t || '', exotic: !!d.ex, tier: d.tier || 0, slot: i.bucketHash }; });
             characters.push({ id: c.characterId, classType: c.classType, className: (classes[c.classHash] && classes[c.classHash].n) || CLASS[c.classType] || '?', race: races[c.raceHash] ? races[c.raceHash].n : '',
                 light: c.light, emblem: c.emblemPath || '', emblemBg: c.emblemBackgroundPath || '', titleName, lastPlayed: c.dateLastPlayed, minutes: Number(c.minutesPlayedTotal) || 0, activity, equipment: eq });
         }
@@ -586,6 +586,126 @@ class D2 {
         return { hash: h, name: d.n, desc: d.d, flavor: d.fl || '', icon: d.i, screenshot: d.sh, type: d.t, tierName: d.tn, exotic: d.ex === 1, instance: inst,
             stats: Object.entries(s).map(([k, v]) => stats[k] && stats[k].n ? { hash: Number(k), name: stats[k].n, value: v } : null).filter(Boolean) };
     }
+    /* ---------- Waffen- & Rüstungs-Popup: alles zu einem Gegenstand ---------- */
+    /** volle Definition direkt von Bungie (Sockel, Munition …) – die schlanke Tabelle hat das nicht; im Speicher gemerkt */
+    async fullDef(hash) {
+        this._defs = this._defs || new Map();
+        if (this._defs.has(hash)) return this._defs.get(hash);
+        const d = await this.b.req('/Destiny2/Manifest/DestinyInventoryItemDefinition/' + (Number(hash) >>> 0) + '/').catch(() => null);
+        if (this._defs.size > 400) this._defs.clear();
+        this._defs.set(hash, d);
+        return d;
+    }
+    async plugSet(hash) {
+        this._sets = this._sets || new Map();
+        if (this._sets.has(hash)) return this._sets.get(hash);
+        const d = await this.b.req('/Destiny2/Manifest/DestinyPlugSetDefinition/' + (Number(hash) >>> 0) + '/').catch(() => null);
+        const list = d && Array.isArray(d.reusablePlugItems) ? [...new Set(d.reusablePlugItems.filter(x => x.currentlyCanRoll !== false).map(x => x.plugItemHash))] : [];
+        if (this._sets.size > 800) this._sets.clear();
+        this._sets.set(hash, list);
+        return list;
+    }
+    /**
+     * @param {number} hash
+     * @param {{ iid?: string, t?: number, mid?: string }} [inst] Exemplar eines anderen Hüters (Profil) – öffentlich, wenn die Privatsphäre es erlaubt
+     */
+    async itemCore(hash, inst = {}) {
+        const items = await this.m.table('DestinyInventoryItemLiteDefinition');
+        const statDefs = await this.m.table('DestinyStatDefinition');
+        const buckets = await this.m.table('DestinyInventoryBucketDefinition').catch(() => ({}));
+        hash = Number(hash);
+        const d = items[hash];
+        if (!d) throw new BungieError('Unbekannter Gegenstand.', 'notfound');
+        const full = await this.fullDef(hash);
+        const DMG = { 1: 'Kinetisch', 2: 'Arkus', 3: 'Solar', 4: 'Leere', 6: 'Stasis', 7: 'Strang' };
+        const AMMO = { 1: 'Primär', 2: 'Spezial', 3: 'Schwer' };
+        const CLS = ['Titan', 'Jäger', 'Warlock'];
+        // eigenes oder fremdes Exemplar?
+        let power = 0, damage = d.dmg || 0, statVals = null, plugged = [], own = [], instFrom = '';
+        if (this.profile) {
+            const inv = await this.inventory().catch(() => null);
+            if (inv) own = inv.items.filter(i => i.hash === hash && i.id).map(i => ({ id: i.id, power: i.power, owner: i.owner, equipped: !!i.equipped, locked: !!i.locked, perks: (i.perks || []).map(p => p.hash), rolled: i.rolled || [], stats: i.stats || {}, total: i.total }));
+        }
+        const mine = inst.iid && own.find(o => o.id === String(inst.iid));
+        if (mine) { power = mine.power; statVals = mine.stats; plugged = mine.perks.length ? mine.perks : mine.rolled; instFrom = 'mine'; }
+        else if (inst.iid && inst.t && inst.mid) {
+            const r = await this.b.req(`/Destiny2/${Number(inst.t)}/Profile/${encodeURIComponent(inst.mid)}/Item/${encodeURIComponent(inst.iid)}/?components=300,304,305`).catch(() => null);
+            if (r) {
+                const i = r.instance && r.instance.data; if (i) { power = i.primaryStat ? i.primaryStat.value : 0; damage = i.damageType || damage; }
+                const st = r.stats && r.stats.data && r.stats.data.stats; if (st) statVals = Object.fromEntries(Object.entries(st).map(([k, v]) => [k, v.value]));
+                const so = r.sockets && r.sockets.data && r.sockets.data.sockets; if (so) plugged = so.map(x => x.plugHash).filter(Boolean);
+                instFrom = 'other';
+            }
+        }
+        const sv = statVals || d.stats || {};
+        const HIDE = new Set(['1480404414', '1935470627', '3897883278', '1885944937']);   // Angriff, Macht, Verteidigung, (leer)
+        const stats = Object.entries(sv).filter(([k]) => !HIDE.has(String(k))).map(([k, v]) => statDefs[k] && statDefs[k].n ? { hash: Number(k), name: statDefs[k].n, value: v } : null).filter(Boolean);
+        // Sockel → Perk-Spalten (mögliche Perks) und Eigenschaft (Rahmen / Exo-Perk)
+        const SKIP = /shader|skins|ornament|mod|masterwork|tracker|crafting|memento|enhancement|v400|emote|transmat|deepsight|empty|weapon_level|kill_effect/i;
+        const columns = []; let intrinsic = null;
+        const plugInfo = h => { const x = items[h]; return x && x.n ? { hash: Number(h), name: x.n, icon: x.i, desc: x.d || '', type: x.t || '' } : null; };
+        const entries = (full && full.sockets && full.sockets.socketEntries) || [];
+        for (let idx = 0; idx < entries.length && columns.length < 7; idx++) {
+            const e = entries[idx];
+            const first = items[e.singleInitialItemHash] || null;
+            const pc = first ? first.pc || '' : '';
+            if (pc && SKIP.test(pc)) continue;
+            let pool = [];
+            if (e.randomizedPlugSetHash) pool = await this.plugSet(e.randomizedPlugSetHash);
+            else if (e.reusablePlugSetHash) pool = await this.plugSet(e.reusablePlugSetHash);
+            if (!pool.length && Array.isArray(e.reusablePlugItems)) pool = e.reusablePlugItems.map(x => x.plugItemHash);
+            if (!pool.length && e.singleInitialItemHash) pool = [e.singleInitialItemHash];
+            let perks = pool.map(plugInfo).filter(Boolean).filter(x => !SKIP.test((items[x.hash] || {}).pc || ''));
+            if (!perks.length) continue;
+            if (/intrinsic/i.test(pc) || (perks.length === 1 && /intrinsic/i.test((items[perks[0].hash] || {}).pc || ''))) { if (!intrinsic) intrinsic = perks[0]; continue; }
+            if (d.ex && perks.length === 1 && !intrinsic && /exotic|intrinsic/i.test(perks[0].type)) { intrinsic = perks[0]; continue; }
+            const seen = new Set(); perks = perks.filter(x => !seen.has(x.name) && seen.add(x.name)).slice(0, 24);   // aufgewertete Varianten zusammenfassen
+            const pset = new Set(plugged.map(Number));
+            for (const x of perks) x.cur = pset.has(x.hash) || plugged.some(h => items[h] && items[h].n === x.name);
+            columns.push({ name: (perks[0].type || 'Perk'), random: !!e.randomizedPlugSetHash, perks });
+        }
+        const col = d.cs ? await this.m.get('DestinyCollectibleDefinition', d.cs).catch(() => null) : null;
+        const season = d.sb ? await this.m.get('DestinySeasonDefinition', d.sb).catch(() => null) : null;
+        return {
+            hash, name: d.n, desc: d.d || '', flavor: (full && full.flavorText) || d.fl || '', icon: d.i, screenshot: d.sh || (full && full.screenshot) || '', watermark: d.wm || '',
+            type: d.t, tier: d.tier || 0, tierName: d.tn, exotic: d.ex === 1, classType: d.c, className: CLS[d.c] || '',
+            slot: buckets[d.b] ? buckets[d.b].n : '', weapon: WEAPON_BUCKETS.includes(d.b), armor: ARMOR_BUCKETS.includes(d.b),
+            damage, damageName: DMG[damage] || '', ammo: full && full.equippingBlock ? AMMO[full.equippingBlock.ammoType] || '' : '',
+            power, instFrom, stats, columns, intrinsic, plugged,
+            source: col ? col.src : '', season: season ? (season.nr ? 'Saison ' + season.nr + ' · ' : '') + season.n : '',
+            own,
+        };
+    }
+    /** Suche in allen Waffen und Rüstungen (Manifest, ohne Anmeldung) */
+    async itemSearch(q, f = {}) {
+        const items = await this.m.table('DestinyInventoryItemLiteDefinition');
+        q = String(q || '').trim().toLowerCase();
+        const want = String(f.kind || 'all'), tier = String(f.tier || 'all'), cls = f.cls === undefined || f.cls === '' ? -1 : Number(f.cls), dmg = Number(f.dmg) || 0;
+        const out = [], seen = new Map();
+        for (const [h, d] of Object.entries(items)) {
+            if (!d.eq || !d.n || !d.i) continue;
+            const weapon = WEAPON_BUCKETS.includes(d.b), armor = ARMOR_BUCKETS.includes(d.b);
+            if (!weapon && !armor) continue;
+            if (want === 'weapon' && !weapon) continue;
+            if (want === 'armor' && !armor) continue;
+            if ((d.tier || 0) < 5 && tier !== 'all-low') continue;   // nur Legendär/Exotisch
+            if (tier === 'exotic' && d.ex !== 1) continue;
+            if (tier === 'legendary' && d.tier !== 5) continue;
+            if (cls >= 0 && armor && d.c !== cls) continue;
+            if (dmg && weapon && d.dmg !== dmg) continue;
+            if (q && !(d.n.toLowerCase().includes(q) || (d.t || '').toLowerCase().includes(q))) continue;
+            const key = d.n + '|' + d.b + '|' + d.c;
+            const o = { hash: Number(h), name: d.n, icon: d.i, wm: d.wm || '', type: d.t, tier: d.tier, exotic: d.ex === 1, weapon, dmg: d.dmg || 0, classType: d.c, season: d.sb || 0 };
+            const prev = seen.get(key);
+            if (prev) { if ((o.season || 0) > (prev.season || 0)) Object.assign(prev, o); continue; }   // Neuauflagen: die neueste zeigen
+            seen.set(key, o); out.push(o);
+            if (out.length >= 400) break;
+        }
+        const qq = q;
+        out.sort((a, b) => (qq ? (a.name.toLowerCase().startsWith(qq) ? 0 : 1) - (b.name.toLowerCase().startsWith(qq) ? 0 : 1) : 0) || (b.exotic - a.exotic) || a.name.localeCompare(b.name));
+        return { items: out.slice(0, 120), total: out.length };
+    }
 }
+
 
 module.exports = { D2, B, WEAPON_BUCKETS, ARMOR_BUCKETS, GEAR_BUCKETS, ARMOR_STATS, STATE };

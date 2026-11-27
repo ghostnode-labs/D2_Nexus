@@ -107,6 +107,12 @@ class GodRolls {
         return this.loading;
     }
 
+    /** empfohlene Rolls für eine Waffe (für das Popup): [{ perks: [plugHash…], notes }] */
+    recommended(hash) {
+        if (!this.cfg().enabled || !this.map) return [];
+        return (this.map.get(String(hash)) || []).slice(0, 12).map(r => ({ perks: r.perks.slice(), notes: r.notes || '' }));
+    }
+
     /**
      * Markiert Gegenstände: setzt i.roll = { kind: 'god'|'good', why, notes } (oder nichts).
      * @param items Inventar-Liste (Waffen brauchen i.rolled = [plugHash…])

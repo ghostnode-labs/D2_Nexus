@@ -281,6 +281,30 @@ class D2NexusApp {
     }
 
     /** Xûr: öffentliche Händler, Vendor-Hash 2190858386 */
+    /** Waffen-/Rüstungs-Popup: Daten + empfohlene Rolls (God-Roll-Liste) + eigene Exemplare */
+    async itemFull(hash, inst) {
+        if (!/^\d{1,10}$/.test(String(hash))) throw new Error('Ungültiger Gegenstand.');
+        const i = inst && typeof inst === 'object' ? { iid: /^\d{1,20}$/.test(String(inst.iid || '')) ? String(inst.iid) : '', t: Number(inst.t) || 0, mid: /^\d{1,20}$/.test(String(inst.mid || '')) ? String(inst.mid) : '' } : {};
+        const r = await this.d2.itemCore(Number(hash), i);
+        if (r.weapon) {
+            try { await this.godrolls.load(); } catch (e) { /* ohne Liste */ }
+            const rec = this.godrolls.recommended(r.hash);
+            const items = await this.d2.m.table('DestinyInventoryItemLiteDefinition');
+            const nm = h => (items[h] && items[h].n || '').toLowerCase();
+            const want = new Set(rec.flatMap(x => x.perks.map(nm)).filter(Boolean));
+            for (const c of r.columns) for (const p of c.perks) p.god = want.has(p.name.toLowerCase());
+            r.recommended = rec.slice(0, 6).map(x => ({ perks: x.perks.map(h => items[h] && items[h].n).filter(Boolean), notes: x.notes.slice(0, 300) }));
+            const fav = new Set(this.godrolls.cfg().fav.map(x => x.toLowerCase()));
+            for (const c of r.columns) for (const p of c.perks) p.fav = fav.has(p.name.toLowerCase());
+            if (r.own.length && rec.length) for (const o of r.own) {
+                const have = new Set((o.rolled.length ? o.rolled : o.perks).map(nm));
+                let best = 0; for (const x of rec) { const w = x.perks.map(nm).filter(Boolean); if (w.length) best = Math.max(best, w.filter(n => have.has(n)).length / w.length); }
+                o.match = Math.round(best * 100);
+            }
+        }
+        for (const o of r.own) delete o.rolled;
+        return r;
+    }
     async xur() {
         const v = await this.d2.publicVendors();
         const x = v.vendors.find(x => x.hash === 2190858386);
@@ -366,6 +390,8 @@ const METHODS = Object.assign(Object.create(null), {
     marketGet: (a, id) => a.market.get(String(id)),
     marketRelearn: a => a.market.relearn(),
     godStatus: a => a.godrolls.status(),
+    itemFull: (a, hash, inst) => a.itemFull(hash, inst),
+    itemSearch: (a, q, f) => a.d2.itemSearch(String(q || '').slice(0, 60), f && typeof f === 'object' ? f : {}),
     godCfg: (a, o) => a.godrolls.setCfg(o || {}),
     godUpdate: async a => { await a.godrolls.load(true); return a.godrolls.status(); },
     godFav: (a, name) => a.godrolls.toggleFav(name),
