@@ -6,6 +6,17 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.8.0
+
+- **Guardian profiles**, like the profile view in VRC Nexus. Open one from the right sidebar (click a person → 👤 Profil), the Friends page, the clan list or the player search. A profile shows:
+  - the emblem as picture and banner, Bungie name, clan, and what the player is doing right now (or when they last played)
+  - guardian rank, triumph score, hours played and highest light
+  - status text and "about" from Bungie.net
+  - every character with class, race, title, light, play time and the equipped weapons and armor (exotics highlighted)
+  - lifetime PvE and PvP statistics and the clan
+  - buttons for a direct message (D2 Nexus chat), the Bungie.net profile and a refresh
+- Only public data from the Bungie API is used. If a player has set parts of their profile to private on Bungie.net, those parts are left out and the page says so.
+
 ### New in 0.7.2
 
 - **Emblems in the friends list**: friends and clan members show the emblem of their most recently played character as their picture, with the emblem background as a banner behind the row. This works in the right sidebar, on the Friends page and in the clan list.

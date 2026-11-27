@@ -529,3 +529,29 @@ test('0.7.2: Abzeichen anderer Hüter (zuletzt gespielter Charakter), nur gülti
     assert.strictEqual((await call(app, 'playerEmblem', [3, '../x'])).ok, false);
     assert.strictEqual((await call(app, 'playerEmblem', [0, '1'])).ok, false);
 });
+
+test('0.8: Hüter-Profil – öffentliche Daten zusammengeführt, Ausrüstung nur Waffen/Rüstung, Bio, Clan, Statistik', async () => {
+    const { app } = appWithMock(require('./profile-routes')(res, ok));
+    const r = await call(app, 'playerProfile', [3, '4611686018400000077']);
+    assert.ok(r.ok, r.error);
+    const p = r.data;
+    assert.strictEqual(p.name, 'Ikora'); assert.strictEqual(p.code, 42);
+    assert.strictEqual(p.bungieId, '77'); assert.match(p.bio, /Forscht gern/); assert.strictEqual(p.status, 'Im Turm');
+    assert.strictEqual(p.guardianRank, 8); assert.strictEqual(p.triumphs, 12345);
+    assert.deepStrictEqual(p.clan, { id: '555', name: 'Die Vorhut', motto: 'Licht voraus', members: 42 });
+    assert.deepStrictEqual(p.characters.map(c => c.id), ['w', 'h'], 'zuletzt gespielt zuerst');
+    assert.strictEqual(p.emblem, '/e2.png'); assert.strictEqual(p.emblemBg, '/bg2.png');
+    assert.deepStrictEqual(p.characters[0].equipment.map(i => i.slot), [1498876634, 953998645], 'Reihenfolge Kinetisch → Schwer, Abzeichen-Fach nicht');
+    assert.strictEqual(p.minutesTotal, 7200);
+    assert.strictEqual(p.stats.pve.kills, '120.000'); assert.strictEqual(p.stats.pvp.killsDeathsRatio, '1,42');
+    assert.deepStrictEqual(p.privateParts, []);
+    assert.strictEqual((await call(app, 'playerProfile', [3, 'x;y'])).ok, false);
+});
+
+test('0.8: Hüter-Profil – private Teile fehlen ohne Fehler', async () => {
+    const { app } = appWithMock([[/Profile\/4611686018400000088\/\?components/, () => res(ok({ profile: { data: { userInfo: { bungieGlobalDisplayName: 'Zavala' } } }, characters: { data: {} } }))],
+        [/GetMembershipsById|GroupV2\/User|\/Stats\//, () => res({ ErrorCode: 1665, ErrorStatus: 'DestinyPrivacyRestriction', Message: 'privat' }, 200)]]);
+    const p = (await call(app, 'playerProfile', [3, '4611686018400000088'])).data;
+    assert.strictEqual(p.name, 'Zavala'); assert.strictEqual(p.clan, null); assert.strictEqual(p.stats, null);
+    assert.deepStrictEqual(p.privateParts, ['Ausrüstung', 'Statistik']);
+});

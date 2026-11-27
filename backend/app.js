@@ -331,6 +331,7 @@ const METHODS = Object.assign(Object.create(null), {
     friends: a => a.d2.friends(),
     searchPlayer: (a, q) => a.d2.searchPlayer(q),
     playerActivity: (a, t, id) => a.d2.playerActivity(t, String(id)),
+    playerProfile: (a, t, id) => { if (!/^\d{1,20}$/.test(String(id)) || !(Number(t) > 0 && Number(t) < 300)) throw new Error('Ungültiger Spieler.'); return a.d2.playerProfile(Number(t), String(id)); },
     playerEmblem: (a, t, id) => { if (!/^\d{1,20}$/.test(String(id)) || !(Number(t) > 0 && Number(t) < 300)) throw new Error('Ungültiger Spieler.'); return a.d2.playerEmblem(Number(t), String(id)); },
     activities: (a, cid, o) => a.d2.activities(cid ? String(cid) : '', o || {}),
     pgcr: (a, id) => a.d2.pgcr(String(id)),

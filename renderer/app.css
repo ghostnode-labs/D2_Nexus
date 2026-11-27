@@ -231,3 +231,23 @@ body.has-tb #tb span::before { content: '◆ '; color: var(--cyan); }
 .rolled .perk.fav { box-shadow: inset 0 0 0 1px #ff7ad9; }
 .rolled .perk.want { box-shadow: inset 0 0 0 1px #ffd84a; }
 @media (max-width: 1250px) { #app { grid-template-columns: 210px 1fr 250px; } }
+
+/* Hüter-Profil */
+.prof-hero { position: relative; display: flex; gap: 18px; align-items: center; padding: 22px; border-radius: 10px; border: 1px solid var(--line); background: #0d1420 left center/cover no-repeat; min-height: 140px; flex-wrap: wrap; }
+.prof-emb { width: 96px; height: 96px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .3), 0 6px 20px rgba(0, 0, 0, .6); flex: 0 0 auto; }
+.prof-emb.none { display: inline-block; background: #1a2230; }
+.prof-main { flex: 1; min-width: 220px; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); }
+.prof-name { font-size: 1.7rem; font-weight: 800; letter-spacing: .02em; }
+.prof-sub { margin-top: 2px; }
+.prof-badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.prof-badges .pb { background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .15); border-radius: 14px; padding: 3px 10px; font-size: .82rem; }
+.prof-act { display: flex; gap: 6px; flex-wrap: wrap; align-self: flex-start; }
+.prof-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.prof-char { padding: 0 0 10px; overflow: hidden; }
+.prof-char .char { border-radius: 0; margin: 0; }
+.prof-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 10px 10px 0; }
+.prof-it { display: flex; gap: 6px; align-items: center; font-size: .78rem; min-width: 0; }
+.prof-it img { width: 28px; height: 28px; border-radius: 3px; border: 1px solid var(--line); }
+.prof-it span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prof-it.ex img { border-color: #ceae33; }
+.prof-it.ex span { color: #e8c547; }

@@ -390,6 +390,61 @@ class D2 {
         return { name: r.profile && r.profile.data && r.profile.data.userInfo ? r.profile.data.userInfo.bungieGlobalDisplayName : '', characters: chars, activity: cur,
             emblem: chars[0] ? chars[0].emblem || '' : '', emblemBg: chars[0] ? chars[0].emblemBg || '' : '' };
     }
+    /**
+     * Profil eines anderen Hüters (wie die Profil-Ansicht in VRC Nexus): nur öffentliche Daten der Bungie-API.
+     * Teile, die der Spieler privat gestellt hat oder die fehlschlagen, bleiben einfach leer.
+     */
+    async playerProfile(membershipType, membershipId) {
+        const t = Number(membershipType), id = String(membershipId);
+        const safe = p => p.catch(() => null);
+        const [r, mem, grp, st] = await Promise.all([
+            this.b.req(`/Destiny2/${t}/Profile/${encodeURIComponent(id)}/?components=100,200,204,205,900`),
+            safe(this.b.req(`/User/GetMembershipsById/${encodeURIComponent(id)}/${t}/`)),
+            safe(this.b.req(`/GroupV2/User/${t}/${encodeURIComponent(id)}/0/1/`)),
+            safe(this.b.req(`/Destiny2/${t}/Account/${encodeURIComponent(id)}/Stats/?groups=1`)),
+        ]);
+        const classes = await this.m.table('DestinyClassDefinition').catch(() => ({}));
+        const races = await this.m.table('DestinyRaceDefinition').catch(() => ({}));
+        const items = await this.m.table('DestinyInventoryItemLiteDefinition').catch(() => ({}));
+        const prof = r.profile && r.profile.data || {};
+        const ui = prof.userInfo || {};
+        const acts = r.characterActivities && r.characterActivities.data || {};
+        const equip = r.characterEquipment && r.characterEquipment.data || {};
+        const chars = Object.values(r.characters && r.characters.data || {}).sort((x, y) => String(y.dateLastPlayed).localeCompare(String(x.dateLastPlayed)));
+        const SLOTS = [B.kinetic, B.energy, B.power, B.helmet, B.gauntlets, B.chest, B.legs, B.classItem, B.subclass];
+        const characters = [];
+        for (const c of chars) {
+            const a = acts[c.characterId];
+            let activity = null;
+            if (a && a.currentActivityHash) { const d = await this.m.get('DestinyActivityDefinition', a.currentActivityHash).catch(() => null); activity = { name: d ? d.n : '', since: a.dateActivityStarted }; }
+            let titleName = '';
+            if (c.titleRecordHash) { const rd = await this.m.get('DestinyRecordDefinition', c.titleRecordHash).catch(() => null); titleName = rd && rd.tt || ''; }
+            const eq = ((equip[c.characterId] || {}).items || []).filter(i => SLOTS.includes(i.bucketHash)).sort((x, y) => SLOTS.indexOf(x.bucketHash) - SLOTS.indexOf(y.bucketHash))
+                .map(i => { const d = items[i.itemHash] || {}; return { hash: i.itemHash, name: d.n || '', icon: d.i || '', type: d.t || '', exotic: !!d.ex, tier: d.tier || 0, slot: i.bucketHash }; });
+            characters.push({ id: c.characterId, classType: c.classType, className: (classes[c.classHash] && classes[c.classHash].n) || CLASS[c.classType] || '?', race: races[c.raceHash] ? races[c.raceHash].n : '',
+                light: c.light, emblem: c.emblemPath || '', emblemBg: c.emblemBackgroundPath || '', titleName, lastPlayed: c.dateLastPlayed, minutes: Number(c.minutesPlayedTotal) || 0, activity, equipment: eq });
+        }
+        const bu = mem && mem.bungieNetUser || null;
+        const g = grp && grp.results && grp.results[0] && grp.results[0].group;
+        const rec = r.profileRecords && r.profileRecords.data || {};
+        const pick = (grpData, keys) => Object.fromEntries(keys.map(k => [k, grpData && grpData[k] ? grpData[k].basic.displayValue : '–']));
+        const keys = ['activitiesCleared', 'kills', 'deaths', 'killsDeathsRatio', 'efficiency', 'secondsPlayed', 'longestKillSpree', 'bestSingleGameKills'];
+        const ma = st && st.mergedAllCharacters && st.mergedAllCharacters.results || {};
+        const bio = bu ? String(bu.about || '').slice(0, 1000) : '';
+        return {
+            membershipType: t, membershipId: id,
+            name: ui.bungieGlobalDisplayName || ui.displayName || (bu && bu.displayName) || '', code: ui.bungieGlobalDisplayNameCode || 0,
+            bungieId: bu ? String(bu.membershipId || '') : '', bio, status: bu ? String(bu.statusText || '').slice(0, 200) : '',
+            avatar: bu && bu.profilePicturePath || '', since: bu && bu.firstAccess || null,
+            guardianRank: prof.currentGuardianRank || 0, lifetimeGuardianRank: prof.lifetimeHighestGuardianRank || 0, lastPlayed: prof.dateLastPlayed || (characters[0] && characters[0].lastPlayed) || null,
+            triumphs: rec.activeScore || rec.score || 0, lifetimeTriumphs: rec.lifetimeScore || 0,
+            clan: g ? { id: String(g.groupId), name: g.name, motto: g.motto || '', members: g.memberCount || 0 } : null,
+            characters, minutesTotal: characters.reduce((s, c) => s + c.minutes, 0),
+            emblem: characters[0] ? characters[0].emblem : '', emblemBg: characters[0] ? characters[0].emblemBg : '',
+            stats: st ? { pve: pick(ma.allPvE && ma.allPvE.allTime, keys), pvp: pick(ma.allPvP && ma.allPvP.allTime, keys) } : null,
+            privateParts: [!r.characterEquipment || !r.characterEquipment.data ? 'Ausrüstung' : '', !st ? 'Statistik' : ''].filter(Boolean),
+        };
+    }
     /** nur das Abzeichen des zuletzt gespielten Charakters (für Freundesliste / Clan) */
     async playerEmblem(membershipType, membershipId) {
         const r = await this.b.req(`/Destiny2/${Number(membershipType)}/Profile/${encodeURIComponent(membershipId)}/?components=200`);

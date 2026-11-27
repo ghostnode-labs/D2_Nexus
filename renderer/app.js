@@ -91,7 +91,7 @@
         friends: 'Deine Bungie-Freunde', search: 'Andere Hüter per Bungie-Name finden', activities: 'Verlauf mit Spielberichten',
         stats: 'Lebenslange PvE/PvP-Statistik', plugins: 'Erweiterungen installieren – gemeinsamer Marktplatz mit VRC Nexus', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
     };
-    const titleOf = p => { for (const [sec, items] of NAV) for (const [k, , n] of items) if (k === p) return [sec, n]; return ['', p]; };
+    const titleOf = p => { if (p === 'player') return ['Gemeinschaft', S.player && S.player.name ? S.player.name : 'Hüter-Profil']; for (const [sec, items] of NAV) for (const [k, , n] of items) if (k === p) return [sec, n]; return ['', p]; };
     async function go(p) {
         S.page = p; closeDetail();
         const [sec, n] = titleOf(p);
@@ -316,7 +316,7 @@
         const q = SOC.q.toLowerCase();
         const list = SOC.people.filter(p => !q || String(p.name).toLowerCase().includes(q));
         const row = p => '<div class="pp' + (embOf(p) && embOf(p).b ? ' has-emb' : '') + '" data-act="soc-person" data-k="' + esc(p.bungieId || p.membershipId || p.name) + '"' + embBg(p) + '><span class="emb-w" data-emb="' + esc(p.membershipType + ':' + p.membershipId) + '">' + embIcon(p) + '<span class="dot' + (p.online ? ' on' : '') + '"></span></span><div class="grow"><div class="n">' + esc(p.name) + (p.code ? '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span>' : '') + '</div><div class="s' + (p.online ? ' on' : '') + '">' + esc(p.online ? ((p.membershipId && ACT.get(p.membershipType + ':' + p.membershipId) || {}).text || p.title || 'online') : (p.lastOnline ? ago(p.lastOnline) : 'offline')) + '</div></div>' + (p.clan ? '<span class="tagx">Clan</span>' : '') + (p.friend ? '<span class="tagx">Freund</span>' : '') + '</div>'
-            + (SOC.sel === (p.bungieId || p.membershipId || p.name) ? '<div class="panel small" style="margin:2px 4px 8px;padding:8px">' + (SOC.selInfo || '<span class="muted">…</span>') + '<div class="row" style="margin-top:6px">' + (p.bungieId ? '<button class="btn small" data-act="soc-dm" data-id="' + esc(p.bungieId) + '" data-n="' + esc(p.name) + '">💬 Nachricht</button>' : '') + '</div></div>' : '');
+            + (SOC.sel === (p.bungieId || p.membershipId || p.name) ? '<div class="panel small" style="margin:2px 4px 8px;padding:8px">' + (SOC.selInfo || '<span class="muted">…</span>') + '<div class="row" style="margin-top:6px">' + (p.membershipId ? '<button class="btn small" data-act="profile" data-t="' + esc(p.membershipType) + '" data-id="' + esc(p.membershipId) + '">👤 Profil</button>' : '') + (p.bungieId ? '<button class="btn small" data-act="soc-dm" data-id="' + esc(p.bungieId) + '" data-n="' + esc(p.name) + '">💬 Nachricht</button>' : '') + '</div></div>' : '');
         const online = list.filter(p => p.online), off = list.filter(p => !p.online);
         return '<input class="soc-search" placeholder="Suchen …" value="' + esc(SOC.q) + '" data-act="soc-q"><div class="soc-list">'
             + (SOC.err ? '<div class="warn small" style="padding:6px">' + esc(SOC.err) + '</div>' : '')
@@ -655,13 +655,13 @@
         if (!r.clan) return view('<div class="panel empty">Du bist in keinem Clan.</div>');
         const on = r.members.filter(m => m.online).length;
         view('<div class="panel" style="margin-bottom:14px"><div class="ptitle">// ' + esc(r.clan.name) + ' ' + esc(r.clan.banner) + '</div><div class="muted">' + esc(r.clan.motto) + '</div>' + kv('Mitglieder', r.clan.members) + kv('Gerade online', on) + '</div>'
-            + '<div class="panel"><table class="t"><tr><th></th><th>Name</th><th>Rang</th><th>Zuletzt</th><th>Macht gerade</th></tr>' + r.members.map(m => '<tr><td class="emb-cell" data-k="' + esc(m.membershipType + ':' + m.membershipId) + '"><span class="emb-w" data-emb="' + esc(m.membershipType + ':' + m.membershipId) + '">' + embIcon(m, 26) + '<span class="dot' + (m.online ? ' on' : '') + '"></span></span></td><td>' + esc(m.name) + (m.code ? '<span class="muted">#' + String(m.code).padStart(4, '0') + '</span>' : '') + '</td><td class="muted">' + esc(['', 'Anfänger', 'Mitglied', 'Admin', 'Akteur', 'Gründer'][m.rank] || m.rank) + '</td><td class="muted">' + (m.online ? '<span class="ok">online</span>' : esc(ago(m.lastOnline))) + '</td><td class="act-cell" data-k="' + esc(m.membershipType + ':' + m.membershipId) + '">' + (m.online ? '<span class="muted small">…</span>' : '') + '</td></tr>').join('') + '</table><div class="muted small" style="margin-top:6px">„Macht gerade“ wird für alle, die online sind, direkt bei Bungie abgefragt (alle 2 min neu).</div></div>');
+            + '<div class="panel"><table class="t"><tr><th></th><th>Name</th><th>Rang</th><th>Zuletzt</th><th>Macht gerade</th></tr>' + r.members.map(m => '<tr><td class="emb-cell" data-k="' + esc(m.membershipType + ':' + m.membershipId) + '"><span class="emb-w" data-emb="' + esc(m.membershipType + ':' + m.membershipId) + '">' + embIcon(m, 26) + '<span class="dot' + (m.online ? ' on' : '') + '"></span></span></td><td><a href="#" data-act="profile" data-t="' + esc(m.membershipType) + '" data-id="' + esc(m.membershipId) + '">' + esc(m.name) + '</a>' + (m.code ? '<span class="muted">#' + String(m.code).padStart(4, '0') + '</span>' : '') + '</td><td class="muted">' + esc(['', 'Anfänger', 'Mitglied', 'Admin', 'Akteur', 'Gründer'][m.rank] || m.rank) + '</td><td class="muted">' + (m.online ? '<span class="ok">online</span>' : esc(ago(m.lastOnline))) + '</td><td class="act-cell" data-k="' + esc(m.membershipType + ':' + m.membershipId) + '">' + (m.online ? '<span class="muted small">…</span>' : '') + '</td></tr>').join('') + '</table><div class="muted small" style="margin-top:6px">„Macht gerade“ wird für alle, die online sind, direkt bei Bungie abgefragt (alle 2 min neu).</div></div>');
         fillActivities(r.members.filter(m => m.online), (m, text) => { const c = document.querySelector('.act-cell[data-k="' + CSS.escape(m.membershipType + ':' + m.membershipId) + '"]'); if (c) c.innerHTML = text.startsWith('▶') ? '<b>' + esc(text) + '</b>' : '<span class="muted">' + esc(text) + '</span>'; }).then(() => fillEmblems(r.members, updateEmbDom));
     };
     PAGES.friends = async () => {
         loading();
         const r = await api('friends');
-        view('<div class="panel"><div class="ptitle">// Bungie-Freunde · ' + r.friends.filter(f => f.online).length + ' online</div><div class="list">' + r.friends.map(f => '<div class="li"' + embBg(f) + '><span class="emb-w" data-emb="' + esc(f.membershipType + ':' + f.membershipId) + '">' + embIcon(f) + '<span class="dot' + (f.online ? ' on' : '') + '"></span></span><div class="grow"><div class="n">' + esc(f.name) + (f.code ? '<span class="muted">#' + String(f.code).padStart(4, '0') + '</span>' : '') + '</div><div class="muted small">' + esc(f.title || (f.online ? 'online' : 'offline')) + '</div></div></div>').join('') + '</div></div>');
+        view('<div class="panel"><div class="ptitle">// Bungie-Freunde · ' + r.friends.filter(f => f.online).length + ' online</div><div class="list">' + r.friends.map(f => '<div class="li"' + embBg(f) + '><span class="emb-w" data-emb="' + esc(f.membershipType + ':' + f.membershipId) + '">' + embIcon(f) + '<span class="dot' + (f.online ? ' on' : '') + '"></span></span><div class="grow"' + (f.membershipId ? ' data-act="profile" data-t="' + esc(f.membershipType) + '" data-id="' + esc(f.membershipId) + '" style="cursor:pointer"' : '') + '><div class="n">' + esc(f.name) + (f.code ? '<span class="muted">#' + String(f.code).padStart(4, '0') + '</span>' : '') + '</div><div class="muted small">' + esc(f.title || (f.online ? 'online' : 'offline')) + '</div></div></div>').join('') + '</div></div>');
         fillEmblems(r.friends, updateEmbDom);
     };
     PAGES.search = async () => {
@@ -673,7 +673,7 @@
         $('#ps-res').innerHTML = '<div class="loading">Suche …</div>';
         try {
             const r = await api('searchPlayer', q);
-            $('#ps-res').innerHTML = r.players.length ? '<div class="list">' + r.players.map(p => '<div class="li">' + (p.icon ? '<img src="' + esc(img(p.icon)) + '">' : '') + '<div class="grow n">' + esc(p.name) + '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span></div><button class="btn ghost small" data-act="whatdoing" data-t="' + p.membershipType + '" data-id="' + esc(p.membershipId) + '">Profil</button></div>').join('') + '</div><div id="ps-prof" style="margin-top:12px"></div>' : '<div class="muted">Niemand gefunden.</div>';
+            $('#ps-res').innerHTML = r.players.length ? '<div class="list">' + r.players.map(p => '<div class="li">' + (p.icon ? '<img src="' + esc(img(p.icon)) + '">' : '') + '<div class="grow n">' + esc(p.name) + '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span></div><button class="btn ghost small" data-act="profile" data-t="' + p.membershipType + '" data-id="' + esc(p.membershipId) + '">👤 Profil</button></div>').join('') + '</div><div id="ps-prof" style="margin-top:12px"></div>' : '<div class="muted">Niemand gefunden.</div>';
         } catch (e) { $('#ps-res').innerHTML = '<div class="bad">' + esc(e.message) + '</div>'; }
     }
     async function whatDoing(t, id) {
@@ -682,6 +682,42 @@
             toast((r.name || 'Spieler') + ': ' + (r.activity && r.activity.name ? 'spielt gerade ' + r.activity.name : 'gerade in keiner Aktivität') + (r.characters.length ? ' · max. Licht ' + Math.max(...r.characters.map(c => c.light)) : ''));
         } catch (e) { toast(e.message, true); }
     }
+
+    /* ---------- Hüter-Profil (wie die Profil-Ansicht in VRC Nexus) ---------- */
+    const SLOT_NAMES = { 1498876634: 'Kinetisch', 2465295065: 'Energie', 953998645: 'Schwer', 3448274439: 'Helm', 3551918588: 'Arme', 14239492: 'Brust', 20886954: 'Beine', 1585787867: 'Klassen-Item', 3284755031: 'Fokus' };
+    PAGES.player = async () => {
+        if (!S.player) return go('friends');
+        loading('Lade Profil …');
+        const p = await api('playerProfile', S.player.t, S.player.id);
+        S.player.name = p.name; S.player.bungieId = p.bungieId;
+        $('#title').textContent = p.name || 'Hüter-Profil';
+        if (p.emblem) putEmblem(p.membershipType + ':' + p.membershipId, p.emblem, p.emblemBg);
+        const cur = p.characters.find(c => c.activity);
+        const hours = Math.round(p.minutesTotal / 60);
+        let out = '<div class="row" style="margin-bottom:10px"><button class="btn ghost small" data-act="profile-back">← Zurück</button></div>'
+            + '<div class="prof-hero"' + (p.emblemBg ? ' style="background-image:linear-gradient(90deg, rgba(8,11,18,.15), rgba(8,11,18,.88) 62%), url(\'' + esc(img(p.emblemBg)).replace(/'/g, '') + '\')"' : '') + '>'
+            + (p.emblem ? '<img class="prof-emb" src="' + esc(img(p.emblem)) + '" alt="">' : '<span class="prof-emb none"></span>')
+            + '<div class="prof-main"><div class="prof-name">' + esc(p.name) + (p.code ? '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span>' : '') + '</div>'
+            + '<div class="prof-sub">' + (cur ? '<span class="ok">● ▶ ' + esc(cur.activity.name || 'in einer Aktivität') + '</span>' : '<span class="muted">zuletzt gespielt ' + esc(p.lastPlayed ? ago(p.lastPlayed) : '–') + '</span>')
+            + (p.clan ? ' · 🛡 ' + esc(p.clan.name) : '') + '</div>'
+            + '<div class="prof-badges"><span class="pb" data-tip="Hüterrang (höchster jemals)">🎖 Rang ' + p.guardianRank + (p.lifetimeGuardianRank > p.guardianRank ? ' <small>(max. ' + p.lifetimeGuardianRank + ')</small>' : '') + '</span>'
+            + '<span class="pb" data-tip="Triumph-Punkte (aktiv / gesamt)">🏆 ' + num(p.triumphs) + (p.lifetimeTriumphs ? ' <small>/ ' + num(p.lifetimeTriumphs) + '</small>' : '') + '</span>'
+            + '<span class="pb">⏱ ' + num(hours) + ' Std.</span>' + (p.characters.length ? '<span class="pb">✦ ' + Math.max(...p.characters.map(c => c.light)) + '</span>' : '') + '</div></div>'
+            + '<div class="prof-act">' + (p.bungieId ? '<button class="btn small" data-act="soc-dm" data-id="' + esc(p.bungieId) + '" data-n="' + esc(p.name) + '">💬 Nachricht</button>' : '')
+            + '<button class="btn ghost small" data-act="open" data-url="https://www.bungie.net/7/de/User/Profile/' + esc(p.membershipType) + '/' + esc(p.membershipId) + '">Bungie.net ↗</button>'
+            + '<button class="btn ghost small" data-act="profile" data-t="' + esc(p.membershipType) + '" data-id="' + esc(p.membershipId) + '">⟳</button></div></div>';
+        if (p.status || p.bio) out += '<div class="panel" style="margin-top:14px"><div class="ptitle">// Über</div>' + (p.status ? '<div style="margin-bottom:6px"><i>„' + esc(p.status) + '“</i></div>' : '') + (p.bio ? '<div class="small" style="white-space:pre-wrap">' + esc(p.bio) + '</div>' : '') + '</div>';
+        out += '<div class="ptitle" style="margin:16px 0 8px">// Charaktere</div><div class="prof-chars">' + p.characters.map(c => '<div class="panel prof-char"><div class="char" style="background-image:url(\'' + esc(img(c.emblemBg)) + '\')"><div><div class="cn">' + esc(c.className) + (c.titleName ? ' <span class="small" style="color:var(--gold)">„' + esc(c.titleName) + '“</span>' : '') + '</div><div class="cs">' + esc(c.race) + ' · ' + (c.activity ? '▶ ' + esc(c.activity.name) : esc(ago(c.lastPlayed))) + '</div></div><div class="pl">✦' + esc(c.light) + '</div></div>'
+            + (c.equipment.length ? '<div class="prof-eq">' + c.equipment.map(i => '<div class="prof-it' + (i.exotic ? ' ex' : '') + '" data-tip="' + esc((SLOT_NAMES[i.slot] || '') + ': ' + i.name + (i.type ? ' · ' + i.type : '')) + '"><img src="' + esc(img(i.icon)) + '" alt=""><span>' + esc(i.name) + '</span></div>').join('') + '</div>' : '<div class="muted small" style="padding:8px">Ausrüstung nicht öffentlich.</div>')
+            + '<div class="muted small" style="padding:4px 8px 0">' + num(Math.round(c.minutes / 60)) + ' Std. gespielt</div></div>').join('') + '</div>';
+        if (p.stats) {
+            const L = [['activitiesCleared', 'Aktivitäten geschafft'], ['kills', 'Kills'], ['deaths', 'Tode'], ['killsDeathsRatio', 'K/D'], ['efficiency', 'Effizienz'], ['bestSingleGameKills', 'Beste Runde (Kills)'], ['longestKillSpree', 'Längste Serie'], ['secondsPlayed', 'Spielzeit']];
+            out += '<div class="grid" style="margin-top:14px">' + [['pve', '// PvE'], ['pvp', '// PvP']].map(([k, n]) => '<div class="panel"><div class="ptitle">' + n + '</div>' + L.map(([key, lbl]) => kv(lbl, p.stats[k][key])).join('') + '</div>').join('')
+                + (p.clan ? '<div class="panel"><div class="ptitle">// Clan</div><b>' + esc(p.clan.name) + '</b><div class="muted small">' + esc(p.clan.motto) + '</div>' + kv('Mitglieder', p.clan.members) + '</div>' : '') + '</div>';
+        }
+        if (p.privateParts.length) out += '<p class="muted small" style="margin-top:12px">Nicht öffentlich: ' + esc(p.privateParts.join(', ')) + ' (Privatsphäre-Einstellung auf Bungie.net).</p>';
+        view(out);
+    };
 
     /* ---------- Aktivitäten & Statistik ---------- */
     const MODES = [[0, 'Alle'], [4, 'Raid'], [82, 'Dungeon'], [5, 'Schmelztiegel'], [63, 'Gambit'], [18, 'Strikes'], [46, 'Dämmerung'], [7, 'PvE']];
@@ -911,6 +947,8 @@
                 case 'act-mode': S.cache.actMode = Number(el.dataset.m); return go('activities');
                 case 'pgcr': return showPgcr(el.dataset.id);
                 case 'whatdoing': return whatDoing(el.dataset.t, el.dataset.id);
+                case 'profile': S.player = { t: el.dataset.t, id: el.dataset.id, back: S.page !== 'player' ? S.page : (S.player && S.player.back) || 'friends' }; return go('player');
+                case 'profile-back': return go((S.player && S.player.back) || 'friends');
                 case 'ps-go': return playerSearch();
                 case 'st-save': {
                     await api('saveSettings', { apiKey: $('#st-key').value.trim(), clientId: $('#st-cid').value.trim(), clientSecret: $('#st-sec').value, redirect: $('#st-red').value.trim(), ...($('#st-own') ? { ownApp: $('#st-own').checked } : {}) });
