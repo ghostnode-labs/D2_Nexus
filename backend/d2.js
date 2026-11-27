@@ -17,7 +17,7 @@ const GEAR_BUCKETS = [...WEAPON_BUCKETS, ...ARMOR_BUCKETS, B.ghost, B.sparrow, B
 /** Rüstungswerte (Hashes bleiben, die Namen kommen aus dem Manifest) */
 const ARMOR_STATS = [2996146975, 392767087, 1943323491, 1735777505, 144602215, 4244567218];
 const CLASS = ['Titan', 'Jäger', 'Warlock'];
-const PROFILE_COMPONENTS = [100, 102, 103, 104, 200, 201, 202, 204, 205, 206, 300, 302, 304, 305, 309, 310, 1200].join(',');
+const PROFILE_COMPONENTS = [100, 102, 103, 104, 200, 201, 202, 204, 205, 206, 300, 301, 302, 304, 305, 309, 310, 1200].join(',');
 const STATE = { locked: 1, tracked: 2, masterwork: 4, crafted: 8, highlightedObjective: 16 };
 
 class D2 {
@@ -252,11 +252,12 @@ class D2 {
     gameLoadoutRename(characterId, loadoutIndex, ids) { return this.post('/Destiny2/Actions/Loadouts/UpdateLoadoutIdentifiers/', { loadoutIndex: Number(loadoutIndex), characterId, colorHash: Number(ids.colorHash) || 0, iconHash: Number(ids.iconHash) || 0, nameHash: Number(ids.nameHash) || 0 }); }
 
     /* ---------- Händler ---------- */
-    async vendors(characterId) {
+    async vendors(characterId) { return this.mapVendors(await this.vendorsRaw(characterId)); }
+    /** rohe Händler-Antwort eines Charakters (für Angebote und Ruf-Ränge) */
+    async vendorsRaw(characterId) {
         const a = await this.me();
         const cid = characterId || await this.anyChar();
-        const r = await this.b.req(`/Destiny2/${a.membershipType}/Profile/${a.membershipId}/Character/${cid}/Vendors/?components=400,401,402`, { auth: true });
-        return this.mapVendors(r);
+        return this.b.req(`/Destiny2/${a.membershipType}/Profile/${a.membershipId}/Character/${cid}/Vendors/?components=400,401,402`, { auth: true });
     }
     /** öffentliche Händler (ohne Anmeldung, z. B. Xûr) */
     async publicVendors() { return this.mapVendors(await this.b.req('/Destiny2/Vendors/?components=400,402')); }
@@ -334,14 +335,18 @@ class D2 {
         return { score: pr.activeScore || pr.score || 0, legacyScore: pr.legacyScore || 0, lifetimeScore: pr.lifetimeScore || 0, seals, tracked, rootNode: pr.recordCategoriesRootNodeHash, collectionRoot: r.profileCollectibles && r.profileCollectibles.data && r.profileCollectibles.data.collectionCategoriesRootNodeHash };
     }
 
-    /** Knoten (Triumph-/Sammlungs-Kategorie) mit Kindern und Fortschritt */
-    async node(hash) {
+    /** Triumph-, Sammlungs- und Knoten-Status (Komponenten 700/800/900), eine Minute gemerkt */
+    async recordsRaw(force = false) {
         const a = await this.me();
-        if (!this.recCache || Date.now() - this.recCache.at > 60000) {
+        if (force || !this.recCache || Date.now() - this.recCache.at > 60000) {
             const r = await this.b.req(`/Destiny2/${a.membershipType}/Profile/${a.membershipId}/?components=700,800,900`, { auth: true });
             this.recCache = { at: Date.now(), r };
         }
-        const r = this.recCache.r;
+        return this.recCache.r;
+    }
+    /** Knoten (Triumph-/Sammlungs-Kategorie) mit Kindern und Fortschritt */
+    async node(hash) {
+        const r = await this.recordsRaw();
         const nodes = await this.m.table('DestinyPresentationNodeDefinition');
         const n = nodes[hash]; if (!n) throw new BungieError('Kategorie nicht gefunden.', 'notfound');
         const recs = n.ch.r.length ? await this.m.table('DestinyRecordDefinition') : {};
@@ -481,6 +486,21 @@ class D2 {
             const v = k => x.values[k] ? x.values[k].basic.value : 0;
             return { id: x.activityDetails.instanceId, date: x.period, name: d.n || '?', image: d.pi || '', mode: x.activityDetails.mode, kills: v('kills'), deaths: v('deaths'), assists: v('assists'), kd: v('killsDeathsRatio'), seconds: v('activityDurationSeconds'), completed: v('completed') === 1 && v('completionReason') === 0, standing: x.values.standing ? x.values.standing.basic.displayValue : '' };
         }) };
+    }
+    /** mehrere Seiten Verlauf; characterId leer = alle Charaktere zusammen (neueste zuerst) */
+    async activityHistory(characterId, { mode = 0, count = 100 } = {}) {
+        count = Math.max(1, Math.min(250, Number(count) || 100));
+        const ids = characterId ? [characterId] : (await this.characters()).characters.map(c => c.id);
+        const all = [];
+        for (const id of ids) all.push(...(await this.activities(id, { mode, count })).activities);
+        return all.sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, characterId ? count : count * ids.length);
+    }
+    /** Kills je Waffe (Bungie: UniqueWeapons), alle Charaktere */
+    async uniqueWeapons() {
+        const a = await this.me();
+        const out = [];
+        for (const c of (await this.characters()).characters) out.push(await this.b.req(`/Destiny2/${a.membershipType}/Account/${a.membershipId}/Character/${c.id}/Stats/UniqueWeapons/`, { auth: true }).catch(() => null));
+        return out.filter(Boolean);
     }
     async pgcr(instanceId) {
         const r = await this.b.req(`/Destiny2/Stats/PostGameCarnageReport/${encodeURIComponent(instanceId)}/`, { host: 'stats' });

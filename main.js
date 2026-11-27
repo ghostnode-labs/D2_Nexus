@@ -163,7 +163,7 @@ function login() {
     });
 }
 
-/* ---------- Benachrichtigungen (Xûr, Wochen-Reset) ---------- */
+/* ---------- Benachrichtigungen (Xûr, Wochen-/Tages-Reset, Postmeister) ---------- */
 async function notifyTick() {
     const s = core.settings();
     const seen = core.store.get('seen', {});
@@ -171,6 +171,22 @@ async function notifyTick() {
     if (s.notify.reset) {
         const last = new Date(new Date(core.d2.nextReset(now)).getTime() - 7 * 86400000).toISOString();
         if (seen.reset !== last && now.getTime() - Date.parse(last) < 6 * 3600000) { seen.reset = last; notify('D2 Nexus', 'Wochen-Reset! Neue Herausforderungen, Raid- und Dungeon-Rotation sind da.'); }
+    }
+    if (s.notify.daily) {
+        // täglicher Reset 17:00 UTC
+        const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 17));
+        if (d > now) d.setUTCDate(d.getUTCDate() - 1);
+        const last = d.toISOString();
+        if (seen.daily !== last && now.getTime() - d.getTime() < 3 * 3600000) { seen.daily = last; notify('D2 Nexus', 'Täglicher Reset – neue Tages-Kopfgelder und Rotationen.'); }
+    }
+    if (s.notify.post && s.loggedIn) {
+        try {
+            const p = await core.postmaster();
+            const warn = p.characters.filter(c => c.level !== 'ok');
+            const key = warn.map(c => c.id + ':' + c.level).join(',');
+            if (warn.length && seen.post !== key) notify('Postmeister fast voll', warn.map(c => c.className + ' ' + c.count + '/' + c.size).join(' · ') + ' – sonst gehen Gegenstände verloren.');
+            seen.post = key;
+        } catch (e) { /* nächstes Mal */ }
     }
     if (s.notify.xur && s.hasApiKey) {
         try {

@@ -15,6 +15,7 @@ const { GodRolls } = require('./godroll');
 const { GnAccount } = require('./gnaccount');
 const { Plugins } = require('./plugins');
 const { Market } = require('./market');
+const I = require('./insights');
 
 const VERSION = require('../package.json').version;
 const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
@@ -73,7 +74,7 @@ class D2NexusApp {
             hasBuiltin: !!this.builtin, ownApp: this.useOwn(), ownApiKey: own.get('apiKey', '') ? own.get('apiKey').slice(0, 4) + '…' + own.get('apiKey').slice(-4) : '', ownClientId: own.get('clientId', ''), ownHasSecret: !!own.secret('clientSecret'), ownRedirect: own.get('redirect', '') || DEFAULT_REDIRECT,
             version: VERSION, apiKey: c.apiKey ? c.apiKey.slice(0, 4) + '…' + c.apiKey.slice(-4) : '', hasApiKey: !!c.apiKey,
             clientId: c.clientId, hasSecret: !!c.clientSecret, redirect: c.redirect, lang: this.manifest.lang,
-            loggedIn: this.bungie.loggedIn(), notify: this.store.get('notify', { xur: true, reset: true, clan: false }),
+            loggedIn: this.bungie.loggedIn(), notify: { daily: false, post: false, ...this.store.get('notify', { xur: true, reset: true, clan: false }) },
             theme: this.store.get('theme', 'nexus'), startPage: this.store.get('startPage', 'home'),
             system: this.system(), update: this.updater.status()
         };
@@ -92,7 +93,7 @@ class D2NexusApp {
         }
         if (typeof s.redirect === 'string') { const r = s.redirect.trim(); if (r && !/^https:\/\/[^\s]+$/.test(r)) throw new BungieError('Die Weiterleitungs-URL muss mit https:// beginnen.', 'bad'); this.store.set('redirect', r || null); }
         if (typeof s.lang === 'string') { this.manifest.setLang(s.lang); this.store.set('lang', this.manifest.lang); }
-        if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan, friends: !!s.notify.friends });
+        if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan, friends: !!s.notify.friends, daily: !!s.notify.daily, post: !!s.notify.post });
         if (typeof s.theme === 'string') this.store.set('theme', s.theme.slice(0, 20));
         if (typeof s.startPage === 'string') this.store.set('startPage', s.startPage.slice(0, 20));
         return this.settings();
@@ -306,9 +307,129 @@ class D2NexusApp {
         return r;
     }
     async xur() {
-        const v = await this.d2.publicVendors();
+        const v = await this.markSales(await this.d2.publicVendors());
         const x = v.vendors.find(x => x.hash === 2190858386);
         return { here: !!(x && x.sales.length), vendor: x || null };
+    }
+
+    /* ---------- 0.10: Auswertungen (Logik in insights.js) ---------- */
+    /** Sammlungs-Status als Funktion (null ohne Anmeldung oder bei Fehler) */
+    async colFn() {
+        if (!this.bungie.loggedIn()) return null;
+        try { return I.stateFns(await this.d2.recordsRaw()).col; } catch (e) { return null; }
+    }
+    /** Händler-Angebote markieren: „neu für dich“ (nicht in der Sammlung) und „hast du schon“ */
+    async markSales(result) {
+        const col = await this.colFn();
+        const defs = await this.manifest.table('DestinyInventoryItemLiteDefinition');
+        let owned = new Set();
+        if (this.bungie.loggedIn()) { try { owned = new Set((await this.d2.inventory()).items.map(i => i.hash)); } catch (e) { /* ohne Inventar */ } }
+        return I.markVendorSales(result, defs, col, owned);
+    }
+    async vendors(cid) { return this.markSales(await this.d2.vendors(cid)); }
+    async exotics() {
+        const [defs, inv, col] = await Promise.all([this.manifest.table('DestinyInventoryItemLiteDefinition'), this.d2.inventory(), this.colFn()]);
+        return I.exoticsOverview(defs, inv.items, col);
+    }
+    async collectionGaps(o = {}) {
+        const r = await this.d2.recordsRaw();
+        const [cols, defs] = await Promise.all([this.manifest.table('DestinyCollectibleDefinition'), this.manifest.table('DestinyInventoryItemLiteDefinition')]);
+        const kind = ['all', 'weapon', 'armor', 'exotic'].includes(o.kind) ? o.kind : 'all';
+        return I.collectionGaps(cols, defs, I.stateFns(r).col, { q: String(o.q || '').slice(0, 60), kind, limit: 400 });
+    }
+    async nearRecords(o = {}) {
+        const r = await this.d2.recordsRaw(!!o.force);
+        const [recs, objs] = await Promise.all([this.manifest.table('DestinyRecordDefinition'), this.manifest.table('DestinyObjectiveDefinition')]);
+        const min = Math.min(0.99, Math.max(0.1, Number(o.min) || 0.6));
+        return I.nearRecords(recs, objs, I.stateFns(r).allRecords(), { min, limit: 80 });
+    }
+    /** refs: [{ id }] eigene Exemplare oder [{ hash }] aus der Datenbank – höchstens 4 */
+    async compare(refs = []) {
+        const list = (Array.isArray(refs) ? refs : []).slice(0, 4);
+        if (!list.length) return { items: [], rows: [] };
+        const [defs, statDefs] = await Promise.all([this.manifest.table('DestinyInventoryItemLiteDefinition'), this.manifest.table('DestinyStatDefinition')]);
+        const inv = list.some(r => r && r.id) && this.bungie.loggedIn() ? await this.d2.inventory() : { items: [] };
+        const items = list.map(r => {
+            if (r && /^\d{1,20}$/.test(String(r.id || ''))) { const i = inv.items.find(x => x.id === String(r.id)); if (i) return i; }
+            const h = Number(r && r.hash); const d = defs[h];
+            return d ? { hash: h, name: d.n, icon: d.i, type: d.t, stats: d.stats || {} } : null;
+        }).filter(Boolean);
+        return I.compareItems(items, statDefs);
+    }
+    async perkSearch(q) {
+        const [inv, defs] = await Promise.all([this.d2.inventory(), this.manifest.table('DestinyInventoryItemLiteDefinition')]);
+        return I.perkSearch(inv.items, defs, String(q || '').slice(0, 40));
+    }
+    async vaultStats() {
+        const inv = await this.d2.inventory();
+        return I.vaultStats(inv.items, await this.manifest.table('DestinyInventoryBucketDefinition').catch(() => ({})));
+    }
+    async badRolls() {
+        const inv = await this.inventory();
+        const has = h => !!(this.godrolls.map && this.godrolls.map.has(String(h)));
+        return { enabled: !!this.godrolls.map, items: I.badRolls(inv.items, has, { tags: this.store.get('tags', {}), protectedIds: new Set(Object.keys(I.loadoutUsage(this.loadouts()))) }) };
+    }
+    async postmaster() {
+        const [inv, ch] = await Promise.all([this.d2.inventory(), this.d2.characters()]);
+        return { characters: I.postmasterSummary(inv.items, ch.characters) };
+    }
+    async maxPower() {
+        const [inv, ch] = await Promise.all([this.d2.inventory(), this.d2.characters()]);
+        return { characters: I.maxPower(inv.items, ch.characters) };
+    }
+    async activitySummary(cid, o = {}) {
+        const acts = await this.d2.activityHistory(cid ? String(cid) : '', { mode: Number(o.mode) || 0, count: Math.min(250, Number(o.count) || 100) });
+        return { ...I.activitySummary(acts, this.d2.nextReset()), count: acts.length };
+    }
+    async exportActivitiesCsv(cid, o = {}) {
+        const acts = await this.d2.activityHistory(cid ? String(cid) : '', { mode: Number(o.mode) || 0, count: Math.min(250, Number(o.count) || 250) });
+        return I.activitiesCsv(acts);
+    }
+    async weaponUsage() {
+        const [r, defs] = await Promise.all([this.d2.uniqueWeapons(), this.manifest.table('DestinyInventoryItemLiteDefinition')]);
+        return I.weaponUsage(r, defs);
+    }
+    async reputations(cid) {
+        const [raw, vdefs, pdefs] = await Promise.all([this.d2.vendorsRaw(cid ? String(cid) : ''), this.manifest.table('DestinyVendorDefinition'), this.manifest.table('DestinyProgressionDefinition')]);
+        return { reputations: I.reputations(raw, vdefs, pdefs) };
+    }
+    async pursuits() {
+        const p = await this.d2.rawProfile();
+        const [defs, objs, ch] = await Promise.all([this.manifest.table('DestinyInventoryItemLiteDefinition'), this.manifest.table('DestinyObjectiveDefinition'), this.d2.characters()]);
+        return { characters: I.pursuits(p, defs, objs, ch.characters) };
+    }
+    async taggedItems() {
+        const inv = await this.d2.inventory();
+        return { ...I.taggedItems(inv.items, this.store.get('tags', {}), this.store.get('notes', {})), list: TAGS };
+    }
+    /** Tags/Notizen von Gegenständen entfernen, die es nicht mehr gibt (zerlegt) */
+    async cleanTags() {
+        const inv = await this.d2.inventory(true);
+        const r = I.taggedItems(inv.items, this.store.get('tags', {}), this.store.get('notes', {}));
+        if (!r.orphans.length) return { removed: 0 };
+        const t = { ...this.store.get('tags', {}) }, n = { ...this.store.get('notes', {}) };
+        for (const id of r.orphans) { delete t[id]; delete n[id]; }
+        this.store.set('tags', t); this.store.set('notes', n);
+        return { removed: r.orphans.length };
+    }
+    loadoutCode(id) {
+        const l = this.loadouts().find(x => x.id === id);
+        if (!l) throw new BungieError('Loadout nicht gefunden.', 'notfound');
+        return { code: I.encodeLoadout(l) };
+    }
+    async importLoadout(code) {
+        const d = I.decodeLoadout(code);
+        const inv = await this.d2.inventory();
+        const m = I.matchLoadout(d, inv.items);
+        if (!m.items.length) throw new BungieError('Keiner der Gegenstände aus dem Code ist in deinem Inventar.', 'bad');
+        const defs = await this.manifest.table('DestinyInventoryItemLiteDefinition');
+        const saved = this.saveLoadout({ name: d.name, classType: d.classType, notes: d.notes, items: m.items });
+        return { loadout: saved, missing: m.missing.map(h => (defs[h] && defs[h].n) || String(h)) };
+    }
+    async loadoutCheck() {
+        const inv = await this.d2.inventory();
+        const list = this.loadouts();
+        return { check: I.loadoutCheck(list, inv.items), usage: I.loadoutUsage(list) };
     }
 }
 
@@ -345,7 +466,7 @@ const METHODS = Object.assign(Object.create(null), {
     setTag: (a, id, t) => a.setTag(id, t),
     setNote: (a, id, n) => a.setNote(id, n),
     optimize: (a, o) => a.optimize(o || {}),
-    vendors: (a, cid) => a.d2.vendors(cid ? String(cid) : ''),
+    vendors: (a, cid) => a.vendors(cid ? String(cid) : ''),
     publicVendors: a => a.d2.publicVendors(),
     xur: a => a.xur(),
     milestones: a => a.d2.milestones(),
@@ -396,6 +517,25 @@ const METHODS = Object.assign(Object.create(null), {
     godUpdate: async a => { await a.godrolls.load(true); return a.godrolls.status(); },
     godFav: (a, name) => a.godrolls.toggleFav(name),
     rolledPerks: (a, id) => a.rolledPerks(String(id)),
+    exotics: a => a.exotics(),
+    collectionGaps: (a, o) => a.collectionGaps(o && typeof o === 'object' ? o : {}),
+    nearRecords: (a, o) => a.nearRecords(o && typeof o === 'object' ? o : {}),
+    compare: (a, refs) => a.compare(Array.isArray(refs) ? refs.map(r => ({ id: r && r.id ? String(r.id) : '', hash: r && r.hash ? Number(r.hash) : 0 })) : []),
+    perkSearch: (a, q) => a.perkSearch(String(q || '')),
+    vaultStats: a => a.vaultStats(),
+    badRolls: a => a.badRolls(),
+    postmaster: a => a.postmaster(),
+    maxPower: a => a.maxPower(),
+    activitySummary: (a, cid, o) => a.activitySummary(cid ? String(cid) : '', o && typeof o === 'object' ? o : {}),
+    exportActivitiesCsv: (a, cid, o) => a.exportActivitiesCsv(cid ? String(cid) : '', o && typeof o === 'object' ? o : {}),
+    weaponUsage: a => a.weaponUsage(),
+    reputations: (a, cid) => a.reputations(cid ? String(cid) : ''),
+    pursuits: a => a.pursuits(),
+    taggedItems: a => a.taggedItems(),
+    cleanTags: a => a.cleanTags(),
+    loadoutCode: (a, id) => a.loadoutCode(String(id)),
+    importLoadout: (a, code) => a.importLoadout(String(code || '').slice(0, 6000)),
+    loadoutCheck: a => a.loadoutCheck(),
     openDataDir: a => (a.host.openDataDir ? a.host.openDataDir() : null),
     restart: a => (a.host.restart ? a.host.restart() : null)
 });
