@@ -485,3 +485,24 @@ test('0.5: Chat über den GhostNode-Server mit Bungie-Token', async () => {
     assert.throws(() => app.social.send('clan:900', '   '), /Leere/);
     assert.throws(() => app.social.send('clan:900', 'x'.repeat(1001)), /1000/);
 });
+
+/* ---------- 0.6.0: Admin-Plugin & direkte Aktivität ---------- */
+test('0.6: Admin-Aktionen gehen nur über die freigegebenen Wege an den Server', async () => {
+    const seen = [];
+    const { app } = appWithMock([[/d2chat\.php/, (u, o) => { seen.push({ u, o }); return R({ ok: true }); }]]);
+    await app.social.admin('stats');
+    assert.match(seen[0].u, /a=admin&op=stats/); assert.strictEqual(seen[0].o.method, 'GET');
+    await app.social.admin('block', { id: '222', blocked: true, purge: true });
+    assert.strictEqual(seen[1].o.method, 'POST'); assert.deepStrictEqual(JSON.parse(seen[1].o.body), { op: 'block', id: '222', blocked: true, purge: true });
+    assert.throws(() => app.social.admin('drop_tables'), /Unbekannte Admin-Aktion/);
+    await app.social.messages('news', 0);
+    assert.match(seen[2].u, /chan=news/);
+});
+
+test('0.6: Plugins ein- und ausschalten', async () => {
+    const { app } = appWithMock();
+    assert.deepStrictEqual((await call(app, 'plugins')).data, { off: [] });
+    assert.deepStrictEqual((await call(app, 'setPlugin', ['admin', false])).data, { off: ['admin'] });
+    assert.deepStrictEqual((await call(app, 'setPlugin', ['admin', true])).data, { off: [] });
+    assert.strictEqual((await call(app, 'setPlugin', ['../x', true])).ok, false);
+});

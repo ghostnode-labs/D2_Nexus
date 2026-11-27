@@ -6,6 +6,20 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.6.0
+
+- **"Currently doing" without clicking**: the clan page and the right sidebar ask Bungie directly what every online member is doing, for example "▶ Vault of Glass" or "in orbit / menu". Results are cached for 2 minutes, with at most 3 requests at a time.
+- **Plugin system**:
+  - Plugins live in `renderer/plugins/<id>.js` and register with `D2.register({...})`.
+  - They can add their own menu entries, pages and actions.
+  - You turn them on or off under Settings → 🧩 Plugins.
+- **Admin panel plugin**, only for Bungie accounts entered as D2 admins on the GhostNode website:
+  - statistics (users, activity, messages, clans, login type)
+  - message moderation: delete messages, block senders; DM contents stay private
+  - user list with search, block/unblock, optionally removing their messages
+  - 📢 announcements to all D2 Nexus users in a new read-only "Ankündigungen" (announcements) channel
+  - The server checks every admin action itself.
+
 ### New in 0.5.0
 
 - **God rolls & good rolls**

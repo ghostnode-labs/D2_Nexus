@@ -82,10 +82,10 @@
         friends: 'Deine Bungie-Freunde', search: 'Andere Hüter per Bungie-Name finden', activities: 'Verlauf mit Spielberichten',
         stats: 'Lebenslange PvE/PvP-Statistik', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
     };
-    const TITLES = Object.fromEntries(NAV.flatMap(([sec, items]) => items.map(([k, , n]) => [k, [sec, n]])));
+    const titleOf = p => { for (const [sec, items] of NAV) for (const [k, , n] of items) if (k === p) return [sec, n]; return ['', p]; };
     async function go(p) {
         S.page = p; closeDetail();
-        const [sec, n] = TITLES[p] || ['', p];
+        const [sec, n] = titleOf(p);
         $('#crumb').textContent = 'D2 NEXUS // ' + sec.toUpperCase(); $('#title').textContent = n;
         $('#search').style.visibility = ['inventory', 'vaultclean'].includes(p) ? 'visible' : 'hidden';
         renderNav();
@@ -306,7 +306,7 @@
         if (!SOC.people) return '<div class="loading small">Lade Freunde …</div>';
         const q = SOC.q.toLowerCase();
         const list = SOC.people.filter(p => !q || String(p.name).toLowerCase().includes(q));
-        const row = p => '<div class="pp" data-act="soc-person" data-k="' + esc(p.bungieId || p.membershipId || p.name) + '"><span class="dot' + (p.online ? ' on' : '') + '"></span><div class="grow"><div class="n">' + esc(p.name) + (p.code ? '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span>' : '') + '</div><div class="s' + (p.online ? ' on' : '') + '">' + esc(p.online ? (p.title || 'online') : (p.lastOnline ? ago(p.lastOnline) : 'offline')) + '</div></div>' + (p.clan ? '<span class="tagx">Clan</span>' : '') + (p.friend ? '<span class="tagx">Freund</span>' : '') + '</div>'
+        const row = p => '<div class="pp" data-act="soc-person" data-k="' + esc(p.bungieId || p.membershipId || p.name) + '"><span class="dot' + (p.online ? ' on' : '') + '"></span><div class="grow"><div class="n">' + esc(p.name) + (p.code ? '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span>' : '') + '</div><div class="s' + (p.online ? ' on' : '') + '">' + esc(p.online ? ((p.membershipId && ACT.get(p.membershipType + ':' + p.membershipId) || {}).text || p.title || 'online') : (p.lastOnline ? ago(p.lastOnline) : 'offline')) + '</div></div>' + (p.clan ? '<span class="tagx">Clan</span>' : '') + (p.friend ? '<span class="tagx">Freund</span>' : '') + '</div>'
             + (SOC.sel === (p.bungieId || p.membershipId || p.name) ? '<div class="panel small" style="margin:2px 4px 8px;padding:8px">' + (SOC.selInfo || '<span class="muted">…</span>') + '<div class="row" style="margin-top:6px">' + (p.bungieId ? '<button class="btn small" data-act="soc-dm" data-id="' + esc(p.bungieId) + '" data-n="' + esc(p.name) + '">💬 Nachricht</button>' : '') + '</div></div>' : '');
         const online = list.filter(p => p.online), off = list.filter(p => !p.online);
         return '<input class="soc-search" placeholder="Suchen …" value="' + esc(SOC.q) + '" data-act="soc-q"><div class="soc-list">'
@@ -319,7 +319,7 @@
         if (!SOC.chans) return '<div class="loading small">Verbinde mit dem Chat …</div>';
         const chans = [...SOC.chans];
         if (SOC.dm && !chans.some(c => c.with === SOC.dm.id)) chans.push({ chan: 'new:' + SOC.dm.id, name: SOC.dm.name, kind: 'dm', unread: 0 });
-        let h = '<div class="chat-chans">' + (chans.map(c => '<button class="' + (SOC.chan === c.chan ? 'on' : '') + '" data-act="chat-chan" data-c="' + esc(c.chan) + '">' + (c.kind === 'clan' ? '🛡 ' : '@') + esc(c.name) + (c.unread ? '<span class="u">' + c.unread + '</span>' : '') + '</button>').join('') || '<span class="muted small">Noch keine Unterhaltung – bei „Freunde“ jemanden anschreiben.</span>') + '</div>';
+        let h = '<div class="chat-chans">' + (chans.map(c => '<button class="' + (SOC.chan === c.chan ? 'on' : '') + '" data-act="chat-chan" data-c="' + esc(c.chan) + '">' + (c.kind === 'clan' ? '🛡 ' : c.kind === 'news' ? '📢 ' : '@') + esc(c.name) + (c.unread ? '<span class="u">' + c.unread + '</span>' : '') + '</button>').join('') || '<span class="muted small">Noch keine Unterhaltung – bei „Freunde“ jemanden anschreiben.</span>') + '</div>';
         if (!SOC.chan) return h + '<div class="empty small">' + (chans.length ? 'Kanal wählen.' : 'Kein Clan gefunden. Direktnachrichten gehen an Freunde, die D2 Nexus nutzen.') + '</div>';
         h += '<div class="chat-msgs">' + (SOC.msgs.map(m => '<div class="msg' + (m.mine ? ' me' : '') + '">' + (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') + esc(m.text) + '<span class="t">' + new Date(m.ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + '</span></div>').join('') || '<div class="muted small" style="text-align:center;margin-top:20px">Noch keine Nachrichten. Sag Hallo 👋</div>') + '</div>'
             + '<div class="chat-in"><textarea id="chat-text" placeholder="Nachricht … (Enter = senden)" maxlength="1000"></textarea><button class="btn" data-act="chat-send">➤</button></div>';
@@ -330,6 +330,7 @@
         try {
             const r = await api('people');
             SOC.people = r.people; SOC.err = r.errors.length ? r.errors.join(' · ') : '';
+            fillActivities(SOC.people.filter(x => x.online && x.membershipId), () => { if (SOC.tab === 'friends') renderSocialKeep(); });
             if (r.cameOnline.length && S.settings.notify && S.settings.notify.friends) toast('🟢 Online: ' + r.cameOnline.slice(0, 4).join(', '));
         } catch (e) { SOC.err = e.message; SOC.people = SOC.people || []; }
         if (!silent || SOC.tab === 'friends') renderSocialKeep();
@@ -596,13 +597,29 @@
     };
 
     /* ---------- Clan, Freunde, Suche ---------- */
+    const ACT = new Map();   // "typ:id" → { text, at }
+    async function activityOf(t, id) {
+        const k = t + ':' + id, c = ACT.get(k);
+        if (c && Date.now() - c.at < 120000) return c.text;
+        let text = '';
+        try { const r = await api('playerActivity', t, id); text = r.activity && r.activity.name ? '▶ ' + r.activity.name : 'im Orbit / Menü'; }
+        catch (e) { text = 'nicht sichtbar'; }
+        ACT.set(k, { text, at: Date.now() });
+        return text;
+    }
+    async function fillActivities(list, put) {
+        const q = list.slice(0, 30);
+        const worker = async () => { while (q.length) { const p = q.shift(); put(p, await activityOf(p.membershipType, p.membershipId)); } };
+        await Promise.all([worker(), worker(), worker()]);
+    }
     PAGES.clan = async () => {
         loading();
         const r = await api('clan');
         if (!r.clan) return view('<div class="panel empty">Du bist in keinem Clan.</div>');
         const on = r.members.filter(m => m.online).length;
         view('<div class="panel" style="margin-bottom:14px"><div class="ptitle">// ' + esc(r.clan.name) + ' ' + esc(r.clan.banner) + '</div><div class="muted">' + esc(r.clan.motto) + '</div>' + kv('Mitglieder', r.clan.members) + kv('Gerade online', on) + '</div>'
-            + '<div class="panel"><table class="t"><tr><th></th><th>Name</th><th>Rang</th><th>Zuletzt</th><th></th></tr>' + r.members.map(m => '<tr><td><span class="dot' + (m.online ? ' on' : '') + '"></span></td><td>' + esc(m.name) + (m.code ? '<span class="muted">#' + String(m.code).padStart(4, '0') + '</span>' : '') + '</td><td class="muted">' + esc(['', 'Anfänger', 'Mitglied', 'Admin', 'Akteur', 'Gründer'][m.rank] || m.rank) + '</td><td class="muted">' + (m.online ? '<span class="ok">online</span>' : esc(ago(m.lastOnline))) + '</td><td>' + (m.online ? '<button class="btn ghost small" data-act="whatdoing" data-t="' + m.membershipType + '" data-id="' + esc(m.membershipId) + '">Was macht er/sie?</button>' : '') + '</td></tr>').join('') + '</table></div>');
+            + '<div class="panel"><table class="t"><tr><th></th><th>Name</th><th>Rang</th><th>Zuletzt</th><th>Macht gerade</th></tr>' + r.members.map(m => '<tr><td><span class="dot' + (m.online ? ' on' : '') + '"></span></td><td>' + esc(m.name) + (m.code ? '<span class="muted">#' + String(m.code).padStart(4, '0') + '</span>' : '') + '</td><td class="muted">' + esc(['', 'Anfänger', 'Mitglied', 'Admin', 'Akteur', 'Gründer'][m.rank] || m.rank) + '</td><td class="muted">' + (m.online ? '<span class="ok">online</span>' : esc(ago(m.lastOnline))) + '</td><td class="act-cell" data-k="' + esc(m.membershipType + ':' + m.membershipId) + '">' + (m.online ? '<span class="muted small">…</span>' : '') + '</td></tr>').join('') + '</table><div class="muted small" style="margin-top:6px">„Macht gerade“ wird für alle, die online sind, direkt bei Bungie abgefragt (alle 2 min neu).</div></div>');
+        fillActivities(r.members.filter(m => m.online), (m, text) => { const c = document.querySelector('.act-cell[data-k="' + CSS.escape(m.membershipType + ':' + m.membershipId) + '"]'); if (c) c.innerHTML = text.startsWith('▶') ? '<b>' + esc(text) + '</b>' : '<span class="muted">' + esc(text) + '</span>'; });
     };
     PAGES.friends = async () => {
         loading();
@@ -661,7 +678,7 @@
     };
 
     /* ---------- Einstellungen (Tabs wie bei VRC Nexus) ---------- */
-    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
+    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['plugins', '🧩 Plugins'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
     PAGES.settings = async (first) => {
         const s = S.settings = await api('settings');
         renderNav();
@@ -705,6 +722,9 @@
                 + '<label class="field">Inventar automatisch neu laden</label><select id="sy-refresh">' + [[0, 'aus'], [1, 'jede Minute'], [2, 'alle 2 Minuten'], [5, 'alle 5 Minuten'], [10, 'alle 10 Minuten']].map(([v, n]) => '<option value="' + v + '"' + (s.system.refresh === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
                 + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-general">Speichern</button></div></div>'
                 + '<div class="panel" style="margin-top:14px" id="gr-panel"><div class="ptitle">// ⭐ God-Rolls & gute Rolls</div><div class="muted small">Lade …</div></div>';
+        } else if (tab === 'plugins') {
+            out += '<div class="panel"><div class="ptitle">// Plugins</div>' + ([...PLUGINS.values()].map(p => '<div class="li"><span style="font-size:1.4rem">' + esc((p.nav && p.nav[0] && p.nav[0][1]) || '🧩') + '</span><div class="grow"><div class="n">' + esc(p.name) + (p.active ? ' <span class="ok small">● aktiv</span>' : p.off ? ' <span class="muted small">aus</span>' : ' <span class="muted small">nicht verfügbar</span>') + '</div><div class="muted small">' + esc(p.desc || '') + '</div></div><label class="small"><input type="checkbox" data-act="plugin-toggle" data-id="' + esc(p.id) + '"' + (p.off ? '' : ' checked') + '> an</label></div>').join('') || '<div class="muted">Keine Plugins.</div>')
+                + '<p class="muted small" style="margin-top:10px">Plugins erweitern D2 Nexus um eigene Seiten. „nicht verfügbar“ heißt: eingeschaltet, aber für dein Konto nicht freigegeben (z. B. Admin-Panel).</p></div>';
         } else if (tab === 'notify') {
             out += '<div class="panel"><div class="ptitle">// Benachrichtigungen</div>'
                 + '<label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da (freitags)</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset (dienstags)</label><br><label><input type="checkbox" id="st-n-friends"' + (s.notify.friends ? ' checked' : '') + '> Freunde / Clan kommen online</label>'
@@ -763,7 +783,7 @@
                 case 'login': {
                     const r = await window.d2.login();
                     if (!r.ok) return toast(r.error, true);
-                    S.me = r.data; S.settings = await api('settings'); renderSocial(); loadPeople(); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
+                    S.me = r.data; S.settings = await api('settings'); renderSocial(); loadPeople(); loadPlugins(); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
                 }
                 case 'logout': await api('logout'); S.me = null; S.inv = null; S.chars = null; SOC.people = null; SOC.chans = null; SOC.chan = null; S.settings = await api('settings'); renderSocial(); toast('Abgemeldet.'); return go('settings');
                 case 'item': return openItem(el.dataset.id);
@@ -782,6 +802,8 @@
                 case 'glo-snap': if (!confirm('Aktuelle Ausrüstung in diesen Spiel-Loadout-Platz speichern?')) return; await action('Gespeichert.', () => api('gameLoadoutSnapshot', el.dataset.c, Number(el.dataset.i), {}), false); return go('loadouts');
                 case 'glo-clear': if (!confirm('Diesen Spiel-Loadout-Platz leeren?')) return; await action('Geleert.', () => api('gameLoadoutClear', el.dataset.c, Number(el.dataset.i)), false); return go('loadouts');
                 case 'opt-run': return runOpt();
+                case 'plugin': { const pl = PLUGINS.get(el.dataset.plugin); if (pl && pl.active && pl.actions && typeof pl.actions[el.dataset.a] === 'function') return pl.actions[el.dataset.a](el, ctx()); return; }
+                case 'plugin-toggle': { const pl = PLUGINS.get(el.dataset.id); if (!pl) return; const on = !!el.checked; await api('setPlugin', pl.id, on); pl.off = !on; let ok = on; if (ok && pl.enabled) { try { ok = !!(await pl.enabled(ctx())); } catch (e) { ok = false; } } setPluginActive(pl, ok); renderNav(); toast(pl.name + (on ? (ok ? ' aktiviert.' : ' aktiviert – für dein Konto nicht verfügbar.') : ' deaktiviert.')); return; }
                 case 'soc-tab': SOC.tab = el.dataset.t; renderSocial(); if (SOC.tab === 'chat') { await loadChans(); } else if (!SOC.people) loadPeople(); return;
                 case 'soc-hide': return setSocialHidden(true);
                 case 'soc-show': return setSocialHidden(false);
@@ -899,6 +921,37 @@
         action('Verschoben.', () => api('move', id, d.dataset.drop, e.shiftKey));
     });
 
+    /* ---------- Plugins ----------
+     * Ein Plugin liegt in renderer/plugins/<id>.js und meldet sich mit D2.register({ id, name, desc, nav: [[seite, icon, titel, tipp]],
+     * section, enabled(ctx) → bool, pages: { seite: ctx => … }, actions: { name: (el, ctx) => … } }) an.
+     * Klicks im Plugin: data-act="plugin" data-plugin="<id>" data-a="<aktion>". */
+    const PLUGIN_FILES = ['admin'];
+    const PLUGINS = new Map();
+    const ctx = () => ({ api, view, toast, esc, img, dt, ago, num, kv, go, loading, state: S, social: SOC, refresh: () => go(S.page) });
+    window.D2 = { register: p => { if (p && /^[a-z0-9-]{1,30}$/.test(p.id)) PLUGINS.set(p.id, { ...p, active: false }); } };
+    async function loadPlugins() {
+        let off = [];
+        try { off = (await api('plugins')).off; } catch (e) { /* egal */ }
+        await Promise.all(PLUGIN_FILES.filter(f => ![...PLUGINS.keys()].includes(f)).map(f => new Promise(res => { const sc = document.createElement('script'); sc.src = 'plugins/' + f + '.js'; sc.onload = res; sc.onerror = res; document.body.appendChild(sc); })));
+        for (const p of PLUGINS.values()) {
+            p.off = off.includes(p.id);
+            let ok = !p.off;
+            if (ok && p.enabled) { try { ok = !!(await p.enabled(ctx())); } catch (e) { ok = false; } }
+            setPluginActive(p, ok);
+        }
+        renderNav();
+    }
+    function setPluginActive(p, on) {
+        const sec = p.section || 'Plugins';
+        let group = NAV.find(([s]) => s === sec);
+        if (on && !p.active) {
+            if (!group) { group = [sec, []]; NAV.splice(NAV.length - 1, 0, group); }
+            for (const [k, ic, n, tip] of p.nav || []) { group[1].push([k, ic, n]); if (tip) NAV_TIPS[k] = tip; PAGES[k] = () => p.pages[k](ctx()); if (p.login !== false) NEED_LOGIN.add(k); }
+        }
+        if (!on && p.active && group) { const ks = (p.nav || []).map(x => x[0]); group[1] = group[1].filter(([k]) => !ks.includes(k)); if (!group[1].length) NAV.splice(NAV.indexOf(group), 1); }
+        p.active = on;
+    }
+
     /* ---------- Inventar automatisch neu laden ---------- */
     let refreshTimer = null;
     function setupRefresh() {
@@ -921,6 +974,7 @@
         window.D2Nav = p => go(p);
         try { if (localStorage.getItem('d2.socialHidden')) document.getElementById('app').classList.add('no-social'); } catch (e) { /* egal */ }
         renderSocial(); loadPeople(true);
+        loadPlugins();
         setInterval(() => loadPeople(true), 60000);
         setInterval(pollChat, 4000);
         setInterval(() => { if (S.settings && S.settings.loggedIn && (SOC.tab === 'chat' || SOC.chans)) loadChans(); }, 30000);

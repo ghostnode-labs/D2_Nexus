@@ -50,9 +50,18 @@ class Social {
     chatMe() { return this.chat('me'); }
     chans() { return this.chat('chans'); }
     messages(chan, after = 0) {
-        if (!/^(clan:\d{1,20}|dm:\d{1,20}:\d{1,20})$/.test(String(chan))) throw new Error('Ungültiger Kanal.');
+        if (!/^(news|clan:\d{1,20}|dm:\d{1,20}:\d{1,20})$/.test(String(chan))) throw new Error('Ungültiger Kanal.');
         return this.chat('msgs', { query: { chan, after: String(Math.max(0, Number(after) || 0)) } });
     }
+    /** Admin-Panel (Plugin): nur für Bungie-IDs, die auf dem Server als Admin eingetragen sind */
+    admin(op, params = {}) {
+        const read = ['stats', 'users', 'msgs'].includes(op);
+        if (!read && !['delete', 'block', 'announce'].includes(op)) throw new Error('Unbekannte Admin-Aktion.');
+        const p = params && typeof params === 'object' ? params : {};
+        if (read) return this.chat('admin', { query: { op, ...(p.q ? { q: String(p.q).slice(0, 40) } : {}), ...(p.chan ? { chan: String(p.chan) } : {}) } });
+        return this.chat('admin', { method: 'POST', body: { op, id: p.id, blocked: !!p.blocked, purge: !!p.purge, text: p.text } });
+    }
+
     send(target, text) {
         text = String(text || '').trim();
         if (!text) throw new Error('Leere Nachricht.');
