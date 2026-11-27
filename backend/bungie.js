@@ -41,6 +41,7 @@ class Bungie {
     async tokenRequest(form) {
         const c = this.config();
         if (!c.apiKey || !c.clientId) throw new BungieError('API-Key und Client-ID fehlen – bitte unter Einstellungen eintragen.', 'config');
+        if (c.broker) return this.brokerRequest(c, form);
         const headers = { 'Content-Type': 'application/x-www-form-urlencoded', 'X-API-Key': c.apiKey };
         const body = new URLSearchParams(form);
         if (c.clientSecret) headers.Authorization = 'Basic ' + Buffer.from(c.clientId + ':' + c.clientSecret).toString('base64');
@@ -50,6 +51,10 @@ class Bungie {
         if (!r.ok || !j || !j.access_token) {
             throw new BungieError('Anmeldung bei Bungie fehlgeschlagen' + (j && j.error_description ? ': ' + j.error_description : ' (HTTP ' + r.status + ')'), 'auth', r.status);
         }
+        return this.storeTokens(j);
+    }
+
+    storeTokens(j) {
         const now = this.now();
         const t = {
             access: j.access_token,
@@ -60,6 +65,16 @@ class Bungie {
         };
         this.tokens.set(t);
         return t;
+    }
+
+    /** eingebaute App: Code-Tausch/Erneuerung über den GhostNode-Server (dort liegt das Client-Secret) */
+    async brokerRequest(c, form) {
+        let r;
+        try { r = await this.fetch(c.broker, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-D2-Client': c.clientId }, body: JSON.stringify(form) }); }
+        catch (e) { throw new BungieError('Anmeldeserver nicht erreichbar: ' + e.message, 'network'); }
+        let j = null; try { j = await r.json(); } catch (e) { /* unten */ }
+        if (!r.ok || !j || !j.access_token) throw new BungieError('Anmeldung fehlgeschlagen' + (j && j.error ? ': ' + j.error : ' (HTTP ' + r.status + ')'), 'auth', r.status);
+        return this.storeTokens(j);
     }
 
     exchangeCode(code) { return this.tokenRequest({ grant_type: 'authorization_code', code }); }

@@ -6,6 +6,13 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.4.0
+
+- **Bungie API built in**: just click "Sign in with Bungie". You no longer need your own Bungie application.
+  - API key and OAuth client ID are injected at build time from the GitHub secrets `D2_API_KEY` and `D2_CLIENT_ID`. They are never in the repository.
+  - The OAuth **client secret never ships with the app**. The code exchange and token refresh go through the GhostNode server (`https://ghostnode-labs.dev/d2auth.php`), so users stay signed in for about 90 days.
+  - "Advanced" in the settings still lets you use your own Bungie application.
+
 ### New in 0.3.0
 
 - **Info hover**
@@ -97,7 +104,20 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 - **Notifications**: when Xûr arrives and at the weekly reset.
 - **Item names in 10 languages**: the Destiny manifest is cached locally per version and language.
 
-## Setup (once)
+## Setup (maintainers, once)
+
+1. Create **one** Bungie application at <https://www.bungie.net/en/Application>:
+   - OAuth client type: `Confidential`
+   - Redirect URL: `https://ghostnode-labs.dev/d2-callback`
+   - Scopes: read Destiny 2 information, move/equip gear, read BNet friends
+2. In GitHub → this repository → *Settings → Secrets and variables → Actions*, add two secrets: `D2_API_KEY` (API key) and `D2_CLIENT_ID` (OAuth client_id).
+3. Give the website server the API key, client ID and client secret:
+   - either with `ghostnode-root.sh secrets` (`GN_BUNGIE_KEY`, `GN_BUNGIE_CLIENT_ID`, `GN_BUNGIE_CLIENT_SECRET`)
+   - or in the admin section at the bottom of `d2nexus.php`
+
+Users then only have to sign in.
+
+## Own Bungie application (optional, Settings → Advanced)
 
 D2 Nexus needs your own free Bungie application:
 

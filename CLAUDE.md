@@ -3,6 +3,7 @@
 - Answer the owner in **German**; decide sensibly yourself instead of asking ("wähle immer die logische Anforderung").
 - D2 Nexus = Destiny-2 companion app by GhostNode (Electron, like VRC Nexus). Name: **D2 Nexus**.
 - No secrets in code, Git or chat: Bungie API key, OAuth client secret and tokens only in the app settings (encrypted via Electron safeStorage) or as environment variables / GitHub secrets. Never ask for passwords.
+- Built-in Bungie app: `D2_API_KEY` / `D2_CLIENT_ID` are GitHub Actions secrets, written to `backend/builtin.json` at build time (`scripts/builtin.js`, git-ignored). The client secret lives only on the website server (`d2auth.php` broker, env `GN_BUNGIE_CLIENT_SECRET`).
 - No npm dependencies without the owner's OK – runtime uses only Node/Electron built-ins (fetch, crypto). Dev: electron, electron-builder.
 - Tests with mocks only, never against real Bungie accounts: `npm test` (node:test). Fixtures in `tests/fixture.js`.
 - Do not copy code or design from other Destiny tools (DIM, Ishtar, Braytech, light.gg …); own implementation, own design.

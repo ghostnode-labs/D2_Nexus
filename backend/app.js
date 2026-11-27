@@ -9,6 +9,7 @@ const { Manifest } = require('./manifest');
 const { D2, ARMOR_BUCKETS, ARMOR_STATS, B } = require('./d2');
 const { optimize } = require('./optimizer');
 const { Updater } = require('./updater');
+const builtin = require('./builtin');
 
 const VERSION = require('../package.json').version;
 const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
@@ -24,6 +25,7 @@ class D2NexusApp {
      */
     constructor({ dataDir, store, fetch, log = () => {}, host = {} }) {
         this.store = store; this.log = log; this.pendingState = null; this.host = host;
+        this.builtin = builtin.load();
         this.updater = new Updater({ store, fetch, host });
         this.bungie = new Bungie({
             config: () => this.config(),
@@ -35,19 +37,24 @@ class D2NexusApp {
         this.d2 = new D2({ bungie: this.bungie, manifest: this.manifest, store });
     }
 
+    /** eigene Bungie-App (Erweitert) oder die eingebaute GhostNode-App */
+    useOwn() { return !this.builtin || !!this.store.get('ownApp', false); }
     config() {
+        if (!this.useOwn()) return { apiKey: this.builtin.apiKey, clientId: this.builtin.clientId, clientSecret: '', broker: this.builtin.broker, redirect: this.builtin.redirect || DEFAULT_REDIRECT, builtin: true };
         return {
             apiKey: this.store.get('apiKey', '') || process.env.D2N_API_KEY || '',
             clientId: this.store.get('clientId', '') || process.env.D2N_CLIENT_ID || '',
             clientSecret: (this.store.secret('clientSecret') || '') || process.env.D2N_CLIENT_SECRET || '',
-            redirect: this.store.get('redirect', '') || DEFAULT_REDIRECT
+            broker: '', redirect: this.store.get('redirect', '') || DEFAULT_REDIRECT, builtin: false
         };
     }
 
     /* ---------- Einstellungen ---------- */
     settings() {
         const c = this.config();
+        const own = this.store;
         return {
+            hasBuiltin: !!this.builtin, ownApp: this.useOwn(), ownApiKey: own.get('apiKey', '') ? own.get('apiKey').slice(0, 4) + '…' + own.get('apiKey').slice(-4) : '', ownClientId: own.get('clientId', ''), ownHasSecret: !!own.secret('clientSecret'), ownRedirect: own.get('redirect', '') || DEFAULT_REDIRECT,
             version: VERSION, apiKey: c.apiKey ? c.apiKey.slice(0, 4) + '…' + c.apiKey.slice(-4) : '', hasApiKey: !!c.apiKey,
             clientId: c.clientId, hasSecret: !!c.clientSecret, redirect: c.redirect, lang: this.manifest.lang,
             loggedIn: this.bungie.loggedIn(), notify: this.store.get('notify', { xur: true, reset: true, clan: false }),
@@ -63,6 +70,10 @@ class D2NexusApp {
         if (typeof s.clientId === 'string') { if (s.clientId && !/^\d{1,10}$/.test(s.clientId.trim())) throw new BungieError('Die OAuth-Client-ID ist eine Zahl.', 'bad'); this.store.set('clientId', s.clientId.trim()); }
         if (typeof s.clientSecret === 'string' && s.clientSecret.trim()) this.store.setSecret('clientSecret', s.clientSecret.trim());
         if (s.clearSecret) this.store.setSecret('clientSecret', null);
+        if (typeof s.ownApp === 'boolean' && s.ownApp !== this.useOwn()) {
+            // Wechsel der Bungie-App: alte Anmeldung passt nicht mehr
+            this.store.set('ownApp', s.ownApp); this.bungie.logout(); this.d2.resetSession();
+        }
         if (typeof s.redirect === 'string') { const r = s.redirect.trim(); if (r && !/^https:\/\/[^\s]+$/.test(r)) throw new BungieError('Die Weiterleitungs-URL muss mit https:// beginnen.', 'bad'); this.store.set('redirect', r || null); }
         if (typeof s.lang === 'string') { this.manifest.setLang(s.lang); this.store.set('lang', this.manifest.lang); }
         if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan });

@@ -30,6 +30,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - name: Eingebaute Bungie-App (Secrets D2_API_KEY, D2_CLIENT_ID)
+        env:
+          D2_API_KEY: ${{ secrets.D2_API_KEY }}
+          D2_CLIENT_ID: ${{ secrets.D2_CLIENT_ID || vars.D2_CLIENT_ID }}
+          D2_BROKER: ${{ vars.D2_BROKER }}
+          D2_REDIRECT: ${{ vars.D2_REDIRECT }}
+        run: node scripts/builtin.js
       - name: Windows bauen (Setup + portabel)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -49,6 +56,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - name: Eingebaute Bungie-App (Secrets D2_API_KEY, D2_CLIENT_ID)
+        env:
+          D2_API_KEY: ${{ secrets.D2_API_KEY }}
+          D2_CLIENT_ID: ${{ secrets.D2_CLIENT_ID || vars.D2_CLIENT_ID }}
+          D2_BROKER: ${{ vars.D2_BROKER }}
+          D2_REDIRECT: ${{ vars.D2_REDIRECT }}
+        run: node scripts/builtin.js
       - name: Linux bauen (AppImage + tar.gz)
         run: npx electron-builder --linux AppImage tar.gz --publish never
       - uses: actions/upload-artifact@v4

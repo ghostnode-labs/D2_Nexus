@@ -570,7 +570,19 @@
         renderNav();
         const tab = first === true ? 'bungie' : (S.cache.setTab || 'bungie');
         let out = '<div class="setup"><div class="tabs">' + SET_TABS.map(([k, n]) => '<button class="btn' + (k === tab ? ' on' : '') + '" data-act="set-tab" data-t="' + k + '">' + n + '</button>').join('') + '</div>';
-        if (tab === 'bungie') {
+        if (tab === 'bungie' && s.hasBuiltin) {
+            out += '<div class="panel" style="border-color:var(--cyan)"><div class="ptitle">// Bungie-Konto</div>'
+                + (s.loggedIn ? '<p>✔ Angemeldet' + (S.me ? ' als <b>' + esc(S.me.bungieName || S.me.displayName) + '</b>' : '') + '.</p><div class="row"><button class="btn ghost" data-act="logout">Abmelden</button>' + (S.me && S.me.memberships.length > 1 ? '<select data-act="membership">' + S.me.memberships.map(m => '<option value="' + esc(m.membershipId) + '"' + (m.membershipId === S.me.membershipId ? ' selected' : '') + '>' + esc(m.name) + ' (' + ({ 1: 'Xbox', 2: 'PlayStation', 3: 'Steam', 5: 'Stadia', 6: 'Epic' }[m.membershipType] || m.membershipType) + ')</option>').join('') + '</select>' : '') + '</div>'
+                    : '<p>D2 Nexus ist fertig eingerichtet – einfach mit deinem Bungie-Konto anmelden (Steam, PlayStation, Xbox oder Epic).</p><button class="btn gold" data-act="login" style="font-size:1rem;padding:10px 18px">Mit Bungie anmelden</button>')
+                + '<p class="muted small" style="margin-top:12px">Die Anmeldung läuft direkt bei Bungie. D2 Nexus sieht dein Passwort nie; die Anmeldung wird verschlüsselt auf deinem PC gespeichert. ' + (s.ownApp ? '' : 'Verbindung: eingebaute GhostNode-App.') + '</p></div>'
+                + '<details style="margin-top:14px"' + (s.ownApp ? ' open' : '') + '><summary class="muted">Erweitert: eigene Bungie-App verwenden</summary><div class="panel" style="margin-top:8px">'
+                + '<label><input type="checkbox" id="st-own"' + (s.ownApp ? ' checked' : '') + '> Eigene Bungie-App statt der eingebauten verwenden</label>'
+                + '<label class="field">API-Key</label><input id="st-key" placeholder="' + esc(s.ownApiKey || '32 Zeichen') + '" autocomplete="off">'
+                + '<label class="field">OAuth client_id</label><input id="st-cid" value="' + esc(s.ownClientId) + '" autocomplete="off">'
+                + '<label class="field">OAuth client_secret ' + (s.ownHasSecret ? '<span class="ok">(gespeichert)</span>' : '<span class="muted">(nur bei „Confidential“)</span>') + '</label><input id="st-sec" type="password" autocomplete="off">'
+                + '<label class="field">Redirect URL</label><input id="st-red" value="' + esc(s.ownRedirect) + '">'
+                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save">Speichern</button></div><p class="muted small">Beim Wechsel der App musst du dich neu anmelden.</p></div></details>';
+        } else if (tab === 'bungie') {
             if (first === true || !s.hasApiKey) out += '<div class="panel" style="margin-bottom:14px;border-color:var(--cyan)"><div class="ptitle">// Willkommen bei D2 Nexus</div><p>Damit D2 Nexus mit Destiny 2 sprechen darf, brauchst du einmalig eine eigene (kostenlose) Bungie-Anwendung:</p><ol>'
                 + '<li>Auf <a href="#" data-act="open" data-url="https://www.bungie.net/en/Application">bungie.net/en/Application</a> anmelden → <b>Create New App</b>.</li>'
                 + '<li><b>OAuth Client Type:</b> <code>Confidential</code> (bleibt länger angemeldet) – oder <code>Public</code> (dann alle 60 min neu anmelden).</li>'
@@ -700,7 +712,8 @@
                 case 'whatdoing': return whatDoing(el.dataset.t, el.dataset.id);
                 case 'ps-go': return playerSearch();
                 case 'st-save': {
-                    await api('saveSettings', { apiKey: $('#st-key').value.trim(), clientId: $('#st-cid').value.trim(), clientSecret: $('#st-sec').value, redirect: $('#st-red').value.trim() });
+                    await api('saveSettings', { apiKey: $('#st-key').value.trim(), clientId: $('#st-cid').value.trim(), clientSecret: $('#st-sec').value, redirect: $('#st-red').value.trim(), ...($('#st-own') ? { ownApp: $('#st-own').checked } : {}) });
+                    S.me = null; S.inv = null; S.chars = null;
                     S.settings = await api('settings'); toast('Gespeichert.'); return PAGES.settings();
                 }
                 case 'st-clearsec': await api('saveSettings', { clearSecret: true }); return PAGES.settings();

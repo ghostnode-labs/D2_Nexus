@@ -375,3 +375,34 @@ test('0.3: System-Einstellungen werden begrenzt und an den Hauptprozess gemeldet
     assert.deepStrictEqual(applied, s);
     assert.ok(app.settings().update && app.settings().system);
 });
+
+/* ---------- 0.4.0: eingebaute Bungie-App ---------- */
+test('0.4: eingebaute App – Broker tauscht den Code, kein Secret in der App', async () => {
+    const { app, store } = appWithMock([[/d2auth\.php/, (u, o) => { const b = JSON.parse(o.body); return R(b.grant_type === 'authorization_code' && b.code === 'C0DE' ? { access_token: 'AT', expires_in: 3600, refresh_token: 'RT', refresh_expires_in: 7776000, membership_id: '7' } : { error: 'falsch' }, b.code === 'C0DE' || b.refresh_token ? 200 : 400); }]]);
+    app.builtin = { apiKey: 'c'.repeat(32), clientId: '4242', broker: 'https://ghostnode-labs.dev/d2auth.php', redirect: 'https://ghostnode-labs.dev/d2-callback' };
+    store.set('ownApp', false);
+    const c = app.config();
+    assert.ok(c.builtin && c.broker && c.clientSecret === '');
+    const st = app.loginStart();
+    assert.match(st.url, /client_id=4242/);
+    await app.loginFinish(st.redirect + '?code=C0DE&state=' + st.state);
+    assert.strictEqual(store.secret('tokens').refresh, 'RT');
+    const s = app.settings();
+    assert.ok(s.hasBuiltin && !s.ownApp);
+    assert.ok(!JSON.stringify(s).includes('c'.repeat(32)), 'eingebauter Key wird nicht ausgegeben');
+    // Wechsel auf eigene App meldet ab
+    app.saveSettings({ ownApp: true });
+    assert.strictEqual(store.secret('tokens'), null);
+    assert.ok(!app.config().builtin);
+});
+
+test('0.4: builtin.json wird geprüft', () => {
+    const b = require('../backend/builtin');
+    const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'd2b-'));
+    const f = require('path').join(dir, 'b.json');
+    require('fs').writeFileSync(f, JSON.stringify({ apiKey: 'nope', clientId: '1' }));
+    assert.strictEqual(b.load(f), null);
+    require('fs').writeFileSync(f, JSON.stringify({ apiKey: 'a'.repeat(32), clientId: '12', broker: 'http://unsicher' }));
+    assert.deepStrictEqual(b.load(f), { apiKey: 'a'.repeat(32), clientId: '12', broker: '', redirect: '' });
+    assert.strictEqual(b.load(f + '.fehlt'), null);
+});
