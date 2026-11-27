@@ -39,7 +39,9 @@
                     equipped: i => i.equipped, ausgerüstet: i => i.equipped, dupe: i => dupes.has(i.hash), doppelt: i => dupes.has(i.hash),
                     masterwork: i => i.masterwork, meisterwerk: i => i.masterwork, crafted: i => i.crafted, gefertigt: i => i.crafted,
                     vault: i => i.owner === 'vault', tresor: i => i.owner === 'vault', postmaster: i => i.location === 215593132, post: i => i.location === 215593132,
-                    tagged: i => !!tags[i.id]
+                    tagged: i => !!tags[i.id],
+                    godroll: i => !!(i.roll && i.roll.kind === 'god'), gottroll: i => !!(i.roll && i.roll.kind === 'god'),
+                    goodroll: i => !!i.roll, gut: i => !!i.roll, guterroll: i => !!i.roll
                 }[v];
                 if (!f && DMG[v]) f = i => i.damage === DMG[v];
                 if (!f && CLS[v] !== undefined) f = i => i.classType === CLS[v];

@@ -102,6 +102,7 @@ class D2 {
         const inst = ic.instances && ic.instances.data || {};
         const st = ic.stats && ic.stats.data || {};
         const so = ic.sockets && ic.sockets.data || {};
+        const rp = ic.reusablePlugs && ic.reusablePlugs.data || {};
         const out = [];
         const add = (it, owner, equipped) => {
             const d = items[it.itemHash]; if (!d) return;
@@ -124,6 +125,12 @@ class D2 {
                 if (ARMOR_BUCKETS.includes(bucket)) o.total = ARMOR_STATS.reduce((sum, h) => sum + (o.stats[h] || 0), 0);
             }
             if (id && so[id]) o.perks = (so[id].sockets || []).filter(s => s.plugHash && s.isVisible !== false).map(s => s.plugHash);
+            // Waffen: alle gewürfelten Perk-Optionen (eingesetzte + wählbare) – für God-Roll-Erkennung
+            if (id && WEAPON_BUCKETS.includes(bucket)) {
+                const set = new Set((so[id] ? so[id].sockets || [] : []).map(s => s.plugHash).filter(Boolean));
+                for (const list of Object.values(rp[id] && rp[id].plugs || {})) for (const pl of list || []) if (pl.plugItemHash) set.add(pl.plugItemHash);
+                o.rolled = [...set];
+            }
             out.push(o);
         };
         for (const [cid, inv] of Object.entries(p.characterInventories && p.characterInventories.data || {})) for (const it of inv.items) add(it, cid, false);
@@ -366,7 +373,7 @@ class D2 {
         const m = await this.b.req(`/GroupV2/${g.groupId}/Members/?currentpage=1`);
         const members = (m.results || []).map(x => ({
             name: x.destinyUserInfo.bungieGlobalDisplayName || x.destinyUserInfo.displayName, code: x.destinyUserInfo.bungieGlobalDisplayNameCode,
-            membershipType: x.destinyUserInfo.membershipType, membershipId: x.destinyUserInfo.membershipId, online: !!x.isOnline, rank: x.memberType,
+            membershipType: x.destinyUserInfo.membershipType, membershipId: x.destinyUserInfo.membershipId, bungieId: x.bungieNetUserInfo ? String(x.bungieNetUserInfo.membershipId || '') : '', online: !!x.isOnline, rank: x.memberType,
             joined: x.joinDate, lastOnline: x.lastOnlineStatusChange ? new Date(Number(x.lastOnlineStatusChange) * 1000).toISOString() : null, icon: x.destinyUserInfo.iconPath
         })).sort((x, y) => (y.online - x.online) || String(y.lastOnline).localeCompare(String(x.lastOnline)));
         return { clan: { id: g.groupId, name: g.name, motto: g.motto, about: g.about, members: g.memberCount, banner: g.clanInfo && g.clanInfo.clanCallsign ? '[' + g.clanInfo.clanCallsign + ']' : '', created: g.creationDate }, members };
@@ -383,7 +390,7 @@ class D2 {
     }
     async friends() {
         const r = await this.b.req('/Social/Friends/', { auth: true });
-        return { friends: (r.friends || []).map(f => ({ name: f.bungieGlobalDisplayName || (f.bungieNetUser && f.bungieNetUser.displayName) || '', code: f.bungieGlobalDisplayNameCode, online: f.onlineStatus === 1, title: f.onlineTitle, membershipId: f.lastSeenAsMembershipId, membershipType: f.lastSeenAsBungieMembershipType })).sort((x, y) => (y.online - x.online) || x.name.localeCompare(y.name)) };
+        return { friends: (r.friends || []).map(f => ({ bungieId: f.bungieNetUser ? String(f.bungieNetUser.membershipId || '') : '', name: f.bungieGlobalDisplayName || (f.bungieNetUser && f.bungieNetUser.displayName) || '', code: f.bungieGlobalDisplayNameCode, online: f.onlineStatus === 1, title: f.onlineTitle, membershipId: f.lastSeenAsMembershipId, membershipType: f.lastSeenAsBungieMembershipType })).sort((x, y) => (y.online - x.online) || x.name.localeCompare(y.name)) };
     }
     async searchPlayer(q) {
         q = String(q || '').trim();

@@ -137,10 +137,11 @@
     function itemTile(i, opts = {}) {
         const tag = S.tags.tags[i.id];
         const TAG_IC = { favorit: '★', behalten: '✔', pvp: '⚔', pve: '🛡', zerlegen: '✖', archiv: '🗄' };
-        return '<div class="it t' + (i.tier || 5) + (i.equipped && opts.big ? ' eq' : '') + (i.masterwork ? ' mw' : '') + (opts.dim ? ' dim' : '') + (S.sel === i.id ? ' sel' : '') + '" draggable="' + (i.transferable ? 'true' : 'false') + '" data-act="item" data-id="' + esc(i.id) + '" data-hash="' + i.hash + '" title="' + esc(i.name + (i.power ? ' · ' + i.power : '') + (i.type ? ' · ' + i.type : '')) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')">'
+        return '<div class="it t' + (i.tier || 5) + (i.roll && i.roll.kind === 'god' ? ' god' : '') + (i.equipped && opts.big ? ' eq' : '') + (i.masterwork ? ' mw' : '') + (opts.dim ? ' dim' : '') + (S.sel === i.id ? ' sel' : '') + '" draggable="' + (i.transferable ? 'true' : 'false') + '" data-act="item" data-id="' + esc(i.id) + '" data-hash="' + i.hash + '" title="' + esc(i.name + (i.power ? ' · ' + i.power : '') + (i.type ? ' · ' + i.type : '')) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')">'
             + (i.wm ? '<div class="wm" style="background-image:url(\'' + esc(img(i.wm)) + '\')"></div>' : '')
             + (i.power ? '<span class="pw">' + i.power + '</span>' : (i.qty > 1 ? '<span class="qty">' + i.qty + '</span>' : ''))
-            + (i.locked ? '<span class="lk">🔒</span>' : '') + (tag ? '<span class="tg">' + (TAG_IC[tag] || '•') + '</span>' : '') + '</div>';
+            + (i.locked ? '<span class="lk">🔒</span>' : '') + (tag ? '<span class="tg">' + (TAG_IC[tag] || '•') + '</span>' : '')
+            + (i.roll ? '<span class="gr" title="' + esc(i.roll.why) + '">' + (i.roll.kind === 'god' ? '⭐' : '◆') + '</span>' : '') + '</div>';
     }
     PAGES.inventory = async () => {
         if (!S.inv) { loading('Inventar wird geladen … (beim ersten Mal lädt das Manifest, das dauert etwas)'); await loadInv(); }
@@ -207,10 +208,13 @@
                 h += '<div class="stat"><span class="muted">' + esc(n) + '</span><div class="bar"><i style="width:' + Math.min(100, v / max * 100) + '%"></i></div><b>' + v + '</b></div>';
             }
         }
+        if (i.roll) h += '<h5>' + (i.roll.kind === 'god' ? '⭐ God-Roll' : '◆ Guter Roll') + '</h5><div class="small">' + esc(i.roll.why) + '</div>' + (i.roll.notes ? '<div class="muted small" style="margin-top:4px">' + esc(i.roll.notes) + '</div>' : '');
+        if (i.rolled && i.rolled.length) h += '<h5>Gewürfelte Perks <span class="muted small">(Klick = Lieblings-Perk ♥)</span></h5><div id="rolled" class="rolled muted small">Lade …</div>';
         if (i.perks && i.perks.length) h += '<h5>Perks & Sockel</h5><div class="perks">' + i.perks.map(p => '<span class="perk">' + (p.icon ? '<img src="' + esc(img(p.icon)) + '" alt="">' : '') + esc(p.name) + '</span>').join('') + '</div>'
             + '<button class="btn ghost small" style="margin-top:8px" data-act="sockets" data-id="' + esc(i.id) + '">Sockel ändern …</button><div id="sockets"></div>';
         h += '</div>';
         $('#detail').innerHTML = h; $('#detail').hidden = false;
+        if (i.rolled && i.rolled.length) api('rolledPerks', i.id).then(r => { const el = $('#rolled'); if (el) el.innerHTML = r.perks.map(p => '<span class="perk' + (p.fav ? ' fav' : '') + '" data-act="fav" data-n="' + esc(p.name) + '" title="Als Lieblings-Perk markieren">' + (p.icon ? '<img src="' + esc(img(p.icon)) + '">' : '') + esc(p.name) + (p.fav ? ' ♥' : '') + '</span>').join('') || 'keine'; }).catch(() => {});
         if (S.page === 'inventory') renderInventory();
     }
     function compareHtml(a, b) {
@@ -248,6 +252,7 @@
         if (i.total !== undefined) h += '<div class="hv-stats">' + (S.inv.armorStats || []).map(k => '<span>' + esc(((names[k] || {}).n || '').slice(0, 4)) + ' <b>' + ((i.stats || {})[k] || 0) + '</b></span>').join('') + '<span>Σ <b>' + i.total + '</b></span></div>';
         if (i.perks && i.perks.length) h += '<div class="hv-perks">' + i.perks.slice(0, 8).map(p => '<span>' + (p.icon ? '<img src="' + esc(img(p.icon)) + '">' : '') + esc(p.name) + '</span>').join('') + '</div>';
         if (i.energy) h += '<div class="muted small">Energie ' + i.energy.used + ' / ' + i.energy.cap + '</div>';
+        if (i.roll) h += '<div class="small" style="margin-top:5px;color:' + (i.roll.kind === 'god' ? '#ffd84a' : 'var(--cyan)') + '">' + (i.roll.kind === 'god' ? '⭐ God-Roll' : '◆ Guter Roll') + ' – ' + esc(i.roll.why) + '</div>' + (i.roll.notes ? '<div class="muted small">' + esc(i.roll.notes.slice(0, 160)) + '</div>' : '');
         if (tag || note) h += '<div class="small" style="margin-top:4px">' + (tag ? '<span class="tag on">' + esc(tag) + '</span> ' : '') + esc(note || '') + '</div>';
         if (S.inv && window.D2Filter.dupes(S.inv.items).has(i.hash)) h += '<div class="warn small" style="margin-top:4px">Doppelt vorhanden</div>';
         h += '<div class="muted small hv-hint">Klick: Details · Ziehen: verschieben</div></div>';
@@ -280,6 +285,98 @@
     document.addEventListener('mousemove', e => { if (!hov.hidden) placeHover(e); });
     document.addEventListener('mousedown', hideHover);
     document.addEventListener('scroll', hideHover, true);
+
+    /* ---------- Rechte Leiste: Freunde & Chat ---------- */
+    const SOC = { tab: 'friends', people: null, err: '', q: '', chans: null, chanErr: '', chan: null, msgs: [], lastId: 0, me: null, dm: null, sel: null, selInfo: null };
+    const socEl = () => document.getElementById('social');
+    function socUnread() { return (SOC.chans || []).reduce((n, c) => n + (c.unread || 0), 0); }
+    function renderSocial() {
+        const el = socEl(); if (!el) return;
+        const on = SOC.people ? SOC.people.filter(p => p.online).length : 0;
+        let h = '<div class="soc-tabs"><button class="' + (SOC.tab === 'friends' ? 'on' : '') + '" data-act="soc-tab" data-t="friends" data-tip="Bungie-Freunde und Clan">👥 Freunde' + (SOC.people ? ' (' + on + ')' : '') + '</button>'
+            + '<button class="' + (SOC.tab === 'chat' ? 'on' : '') + '" data-act="soc-tab" data-t="chat" data-tip="Clan-Chat und Direktnachrichten mit D2-Nexus-Nutzern">💬 Chat' + (socUnread() ? '<span class="badge">' + socUnread() + '</span>' : '') + '</button>'
+            + '<button style="flex:0 0 34px" data-act="soc-hide" data-tip="Leiste ausblenden (Taste F)">»</button></div><div class="soc-body">';
+        if (!S.settings || !S.settings.loggedIn) h += '<div class="empty small">Mit Bungie anmelden, um Freunde und Chat zu sehen.<br><br><button class="btn small" data-act="login">Anmelden</button></div>';
+        else if (SOC.tab === 'friends') h += friendsHtml();
+        else h += chatHtml();
+        el.innerHTML = h + '</div>';
+        if (SOC.tab === 'chat') { const m = el.querySelector('.chat-msgs'); if (m) m.scrollTop = m.scrollHeight; }
+    }
+    function friendsHtml() {
+        if (!SOC.people) return '<div class="loading small">Lade Freunde …</div>';
+        const q = SOC.q.toLowerCase();
+        const list = SOC.people.filter(p => !q || String(p.name).toLowerCase().includes(q));
+        const row = p => '<div class="pp" data-act="soc-person" data-k="' + esc(p.bungieId || p.membershipId || p.name) + '"><span class="dot' + (p.online ? ' on' : '') + '"></span><div class="grow"><div class="n">' + esc(p.name) + (p.code ? '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span>' : '') + '</div><div class="s' + (p.online ? ' on' : '') + '">' + esc(p.online ? (p.title || 'online') : (p.lastOnline ? ago(p.lastOnline) : 'offline')) + '</div></div>' + (p.clan ? '<span class="tagx">Clan</span>' : '') + (p.friend ? '<span class="tagx">Freund</span>' : '') + '</div>'
+            + (SOC.sel === (p.bungieId || p.membershipId || p.name) ? '<div class="panel small" style="margin:2px 4px 8px;padding:8px">' + (SOC.selInfo || '<span class="muted">…</span>') + '<div class="row" style="margin-top:6px">' + (p.bungieId ? '<button class="btn small" data-act="soc-dm" data-id="' + esc(p.bungieId) + '" data-n="' + esc(p.name) + '">💬 Nachricht</button>' : '') + '</div></div>' : '');
+        const online = list.filter(p => p.online), off = list.filter(p => !p.online);
+        return '<input class="soc-search" placeholder="Suchen …" value="' + esc(SOC.q) + '" data-act="soc-q"><div class="soc-list">'
+            + (SOC.err ? '<div class="warn small" style="padding:6px">' + esc(SOC.err) + '</div>' : '')
+            + '<div class="soc-sec">Online · ' + online.length + '</div>' + (online.map(row).join('') || '<div class="muted small" style="padding:6px">Gerade niemand online.</div>')
+            + '<div class="soc-sec">Offline · ' + off.length + '</div>' + off.slice(0, 150).map(row).join('') + '</div>';
+    }
+    function chatHtml() {
+        if (SOC.chanErr) return '<div class="empty small">' + esc(SOC.chanErr) + '</div>';
+        if (!SOC.chans) return '<div class="loading small">Verbinde mit dem Chat …</div>';
+        const chans = [...SOC.chans];
+        if (SOC.dm && !chans.some(c => c.with === SOC.dm.id)) chans.push({ chan: 'new:' + SOC.dm.id, name: SOC.dm.name, kind: 'dm', unread: 0 });
+        let h = '<div class="chat-chans">' + (chans.map(c => '<button class="' + (SOC.chan === c.chan ? 'on' : '') + '" data-act="chat-chan" data-c="' + esc(c.chan) + '">' + (c.kind === 'clan' ? '🛡 ' : '@') + esc(c.name) + (c.unread ? '<span class="u">' + c.unread + '</span>' : '') + '</button>').join('') || '<span class="muted small">Noch keine Unterhaltung – bei „Freunde“ jemanden anschreiben.</span>') + '</div>';
+        if (!SOC.chan) return h + '<div class="empty small">' + (chans.length ? 'Kanal wählen.' : 'Kein Clan gefunden. Direktnachrichten gehen an Freunde, die D2 Nexus nutzen.') + '</div>';
+        h += '<div class="chat-msgs">' + (SOC.msgs.map(m => '<div class="msg' + (m.mine ? ' me' : '') + '">' + (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') + esc(m.text) + '<span class="t">' + new Date(m.ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + '</span></div>').join('') || '<div class="muted small" style="text-align:center;margin-top:20px">Noch keine Nachrichten. Sag Hallo 👋</div>') + '</div>'
+            + '<div class="chat-in"><textarea id="chat-text" placeholder="Nachricht … (Enter = senden)" maxlength="1000"></textarea><button class="btn" data-act="chat-send">➤</button></div>';
+        return h;
+    }
+    async function loadPeople(silent) {
+        if (!S.settings || !S.settings.loggedIn) return;
+        try {
+            const r = await api('people');
+            SOC.people = r.people; SOC.err = r.errors.length ? r.errors.join(' · ') : '';
+            if (r.cameOnline.length && S.settings.notify && S.settings.notify.friends) toast('🟢 Online: ' + r.cameOnline.slice(0, 4).join(', '));
+        } catch (e) { SOC.err = e.message; SOC.people = SOC.people || []; }
+        if (!silent || SOC.tab === 'friends') renderSocialKeep();
+    }
+    async function loadChans() {
+        if (!S.settings || !S.settings.loggedIn) return;
+        try { SOC.chans = (await api('chatChans')).chans; SOC.chanErr = ''; if (!SOC.me) SOC.me = await api('chatMe').catch(() => null); }
+        catch (e) { SOC.chanErr = e.message; }
+        if (!SOC.chan && SOC.chans && SOC.chans[0] && SOC.tab === 'chat') await openChan(SOC.chans[0].chan);
+        renderSocialKeep();
+    }
+    async function openChan(chan) {
+        SOC.chan = chan; SOC.msgs = []; SOC.lastId = 0;
+        if (!chan.startsWith('new:')) { try { SOC.msgs = (await api('chatMessages', chan, 0)).msgs; SOC.lastId = SOC.msgs.length ? SOC.msgs[SOC.msgs.length - 1].id : 0; const c = (SOC.chans || []).find(x => x.chan === chan); if (c) c.unread = 0; } catch (e) { toast(e.message, true); } }
+        renderSocial();
+    }
+    async function pollChat() {
+        if (!SOC.chan || SOC.chan.startsWith('new:') || SOC.tab !== 'chat' || document.hidden) return;
+        try {
+            const r = await api('chatMessages', SOC.chan, SOC.lastId);
+            if (r.msgs.length) { SOC.msgs.push(...r.msgs); SOC.lastId = r.msgs[r.msgs.length - 1].id; renderSocialKeep(); }
+        } catch (e) { /* nächstes Mal */ }
+    }
+    /** neu zeichnen, ohne die Eingabe (Text, Fokus) zu verlieren */
+    function renderSocialKeep() {
+        const ta = document.getElementById('chat-text'), q = document.querySelector('.soc-search');
+        const txt = ta ? ta.value : null, foc = document.activeElement === ta ? 'chat' : document.activeElement === q ? 'q' : '';
+        renderSocial();
+        const ta2 = document.getElementById('chat-text'); if (ta2 && txt !== null) ta2.value = txt;
+        if (foc === 'chat' && ta2) ta2.focus();
+        if (foc === 'q') { const q2 = document.querySelector('.soc-search'); if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } }
+    }
+    async function chatSend() {
+        const ta = document.getElementById('chat-text'); if (!ta) return;
+        const text = ta.value.trim(); if (!text) return;
+        const target = SOC.chan.startsWith('new:') ? SOC.chan.slice(4) : SOC.chan;
+        try {
+            await api('chatSend', target, text); ta.value = '';
+            if (SOC.chan.startsWith('new:')) { await loadChans(); const c = (SOC.chans || []).find(x => x.with === target); SOC.dm = null; if (c) return openChan(c.chan); }
+            await pollChat();
+        } catch (e) { toast(e.message, true); }
+    }
+    function setSocialHidden(h) {
+        document.getElementById('app').classList.toggle('no-social', h);
+        try { localStorage.setItem('d2.socialHidden', h ? '1' : ''); } catch (e) { /* egal */ }
+        if (!h) renderSocial();
+    }
 
     /* ---------- Loadouts ---------- */
     PAGES.loadouts = async () => {
@@ -606,10 +703,11 @@
                 + '<label><input type="checkbox" id="sy-hover"' + (s.system.hover ? ' checked' : '') + '> Infokarte beim Überfahren von Gegenständen und Hinweise zu Knöpfen zeigen</label>'
                 + '<label class="field">Verzögerung der Gegenstands-Infokarte: <b id="sy-hd-v">' + s.system.hoverDelay + ' ms</b></label><input type="range" id="sy-hd" min="0" max="1500" step="50" value="' + s.system.hoverDelay + '" style="width:100%">'
                 + '<label class="field">Inventar automatisch neu laden</label><select id="sy-refresh">' + [[0, 'aus'], [1, 'jede Minute'], [2, 'alle 2 Minuten'], [5, 'alle 5 Minuten'], [10, 'alle 10 Minuten']].map(([v, n]) => '<option value="' + v + '"' + (s.system.refresh === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
-                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-general">Speichern</button></div></div>';
+                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-general">Speichern</button></div></div>'
+                + '<div class="panel" style="margin-top:14px" id="gr-panel"><div class="ptitle">// ⭐ God-Rolls & gute Rolls</div><div class="muted small">Lade …</div></div>';
         } else if (tab === 'notify') {
             out += '<div class="panel"><div class="ptitle">// Benachrichtigungen</div>'
-                + '<label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da (freitags)</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset (dienstags)</label>'
+                + '<label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da (freitags)</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset (dienstags)</label><br><label><input type="checkbox" id="st-n-friends"' + (s.notify.friends ? ' checked' : '') + '> Freunde / Clan kommen online</label>'
                 + '<p class="muted small">Die Hinweise kommen auch, wenn D2 Nexus im Infobereich läuft.</p><div class="row"><button class="btn" data-act="st-notify">Speichern</button></div></div>';
         } else if (tab === 'system') {
             const u = s.update;
@@ -634,6 +732,14 @@
         }
         view(out + '</div>');
         if (tab === 'system' && s.update.busy) pollUpdate();
+        if (tab === 'general') api('godStatus').then(g => { const el = $('#gr-panel'); if (!el) return; el.innerHTML = '<div class="ptitle">// ⭐ God-Rolls & gute Rolls</div>'
+            + '<label><input type="checkbox" id="gr-on"' + (g.enabled ? ' checked' : '') + '> Waffen mit empfohlenen Rolls markieren (⭐ God-Roll, ◆ guter Roll)</label>'
+            + '<label class="field">Liste</label><select id="gr-src"><option value="voltron"' + (g.source === 'voltron' ? ' selected' : '') + '>voltron – Community-Empfehlungen (Standard)</option><option value="choosy"' + (g.source === 'choosy' ? ' selected' : '') + '>choosy_voltron – strenger</option><option value="custom"' + (g.source === 'custom' ? ' selected' : '') + '>eigene Liste (URL)</option></select>'
+            + '<label class="field">Eigene Listen-URL (gleiches Format, https)</label><input id="gr-url" value="' + esc(g.custom) + '" placeholder="https://…">'
+            + kv('Stand', g.updated ? dt(g.updated) : 'noch nicht geladen') + kv('Empfohlene Rolls', num(g.rolls) + ' für ' + num(g.items) + ' Waffen') + kv('Lieblings-Perks', g.fav.length ? g.fav.join(', ') : 'keine (im Gegenstand auf einen Perk klicken)')
+            + (g.error ? '<div class="warn small">' + esc(g.error) + '</div>' : '')
+            + '<div class="row" style="margin-top:10px"><button class="btn" data-act="gr-save">Speichern</button><button class="btn ghost" data-act="gr-update">⟳ Liste jetzt aktualisieren</button></div>'
+            + '<p class="muted small" style="margin-top:10px">Suche: <code>is:godroll</code> oder <code>is:gut</code>. Rüstung gilt als gut, wenn ihre Werte-Summe zu den besten 15 % deiner Teile im selben Fach gehört. Quelle der Empfehlungen: Community-Wunschliste „voltron“ von 48klocs und Mitwirkenden (github.com/48klocs/dim-wish-list-sources, MIT-Lizenz) – wird täglich auf Neues geprüft.</p>'; }).catch(() => {});
     };
     async function pollUpdate() {
         const st = await api('updateStatus').catch(() => null);
@@ -657,9 +763,9 @@
                 case 'login': {
                     const r = await window.d2.login();
                     if (!r.ok) return toast(r.error, true);
-                    S.me = r.data; S.settings = await api('settings'); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
+                    S.me = r.data; S.settings = await api('settings'); renderSocial(); loadPeople(); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
                 }
-                case 'logout': await api('logout'); S.me = null; S.inv = null; S.chars = null; S.settings = await api('settings'); toast('Abgemeldet.'); return go('settings');
+                case 'logout': await api('logout'); S.me = null; S.inv = null; S.chars = null; SOC.people = null; SOC.chans = null; SOC.chan = null; S.settings = await api('settings'); renderSocial(); toast('Abgemeldet.'); return go('settings');
                 case 'item': return openItem(el.dataset.id);
                 case 'close': closeDetail(); if (S.page === 'inventory') renderInventory(); return;
                 case 'move': return action('Verschoben.', () => api('move', el.dataset.id, el.dataset.t, false));
@@ -676,6 +782,24 @@
                 case 'glo-snap': if (!confirm('Aktuelle Ausrüstung in diesen Spiel-Loadout-Platz speichern?')) return; await action('Gespeichert.', () => api('gameLoadoutSnapshot', el.dataset.c, Number(el.dataset.i), {}), false); return go('loadouts');
                 case 'glo-clear': if (!confirm('Diesen Spiel-Loadout-Platz leeren?')) return; await action('Geleert.', () => api('gameLoadoutClear', el.dataset.c, Number(el.dataset.i)), false); return go('loadouts');
                 case 'opt-run': return runOpt();
+                case 'soc-tab': SOC.tab = el.dataset.t; renderSocial(); if (SOC.tab === 'chat') { await loadChans(); } else if (!SOC.people) loadPeople(); return;
+                case 'soc-hide': return setSocialHidden(true);
+                case 'soc-show': return setSocialHidden(false);
+                case 'soc-toggle': return setSocialHidden(!document.getElementById('app').classList.contains('no-social'));
+                case 'soc-person': {
+                    const k = el.dataset.k; if (SOC.sel === k) { SOC.sel = null; return renderSocial(); }
+                    SOC.sel = k; SOC.selInfo = null; renderSocial();
+                    const p = SOC.people.find(x => (x.bungieId || x.membershipId || x.name) === k);
+                    if (p && p.membershipId) { try { const r = await api('playerActivity', p.membershipType, p.membershipId); SOC.selInfo = (r.activity && r.activity.name ? '▶ <b>' + esc(r.activity.name) + '</b><br>' : '<span class="muted">In keiner Aktivität</span><br>') + r.characters.map(c => esc(CLASS_NAMES[c.classType]) + ' ✦' + c.light).join(' · '); } catch (e) { SOC.selInfo = '<span class="muted">' + esc(e.message) + '</span>'; } }
+                    else SOC.selInfo = '<span class="muted">Kein Destiny-Profil sichtbar.</span>';
+                    return renderSocial();
+                }
+                case 'soc-dm': SOC.dm = { id: el.dataset.id, name: el.dataset.n }; SOC.tab = 'chat'; await loadChans(); { const c = (SOC.chans || []).find(x => x.with === SOC.dm.id); return openChan(c ? c.chan : 'new:' + SOC.dm.id); }
+                case 'chat-chan': return openChan(el.dataset.c);
+                case 'chat-send': return chatSend();
+                case 'fav': { await api('godFav', el.dataset.n); S.inv = null; await loadInv(true); if (S.page === 'inventory') renderInventory(); if (S.sel) openItem(S.sel); return; }
+                case 'gr-update': { el.disabled = true; const st = await api('godUpdate'); toast('God-Roll-Liste: ' + num(st.rolls) + ' Rolls'); S.inv = null; return PAGES.settings(); }
+                case 'gr-save': await api('godCfg', { enabled: $('#gr-on').checked, source: $('#gr-src').value, custom: $('#gr-url').value }); S.inv = null; toast('Gespeichert.'); return PAGES.settings();
                 case 'dice': {
                     const r = await action('', () => api('randomLoadout', el.dataset.c, { armor: $('#dice-armor') ? $('#dice-armor').checked : true }));
                     if (r) { $('#dice-res').innerHTML = '<div class="items" style="margin-top:10px">' + r.items.map(i => '<div class="it ' + (i.exotic ? 't6' : 't5') + '" title="' + esc(i.name) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')"></div>').join('') + '</div><div class="muted small">' + (r.results.some(x => !x.ok) ? 'Manches ließ sich nicht ausrüsten (z. B. im Einsatz).' : 'Viel Glück da draußen!') + '</div>'; toast('🎲 Gewürfelt!'); }
@@ -726,7 +850,7 @@
                     if (langChanged) { S.inv = null; S.cache = { setTab: 'general' }; }
                     toast('Gespeichert.'); setupRefresh(); return PAGES.settings();
                 }
-                case 'st-notify': await api('saveSettings', { notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked } }); toast('Gespeichert.'); return PAGES.settings();
+                case 'st-notify': await api('saveSettings', { notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked, friends: $('#st-n-friends').checked } }); toast('Gespeichert.'); return PAGES.settings();
                 case 'st-system': await api('saveSystem', { autostart: $('#sy-auto') ? $('#sy-auto').checked : false, tray: $('#sy-tray').checked, startMin: $('#sy-min').checked }); toast('Gespeichert.'); return PAGES.settings();
                 case 'st-upd': await api('updateCfg', { check: $('#up-check').checked, mode: $('#up-mode').value }); toast('Gespeichert.'); return PAGES.settings();
                 case 'upd-check': { el.disabled = true; const st = await api('updateCheck'); toast(st.available ? 'Version ' + st.version + ' ist verfügbar!' : 'Du hast die neueste Version (' + st.current + ').'); return PAGES.settings(); }
@@ -739,6 +863,7 @@
     document.addEventListener('change', async e => {
         const el = e.target;
         try {
+            if (el.dataset.act === 'soc-q') { SOC.q = el.value; return renderSocialKeep(); }
             if (el.dataset.act === 'ck-toggle') { await api('saveChecklist', { toggle: el.dataset.id }); return PAGES.checklist(); }
             if (el.dataset.act === 'tag') { await api('setTag', el.dataset.id, el.value); S.tags = await api('tags'); if (S.page === 'inventory') renderInventory(); }
             if (el.dataset.act === 'note') { await api('setNote', el.dataset.id, el.value); S.tags = await api('tags'); toast('Notiz gespeichert.'); }
@@ -753,8 +878,11 @@
         if (!typing && (e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.altKey) ghostSay(true);
         if (e.key === 'Escape') { hideHover(); closeDetail(); if (S.page === 'inventory') renderInventory(); }
         if (e.key === 'Enter' && e.target.id === 'ps-q') playerSearch();
+        if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'chat-text') { e.preventDefault(); chatSend(); }
+        if (!typing && (e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.altKey) setSocialHidden(!document.getElementById('app').classList.contains('no-social'));
         if ((e.ctrlKey || e.metaKey) && e.key === 'f' && S.page === 'inventory') { e.preventDefault(); $('#search').focus(); }
     });
+    document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.act === 'soc-q') { SOC.q = e.target.value; renderSocialKeep(); } });
     let st;
     $('#search').addEventListener('input', () => { clearTimeout(st); st = setTimeout(() => { S.search = $('#search').value; if (S.page === 'inventory' && S.inv) renderInventory(); }, 150); });
 
@@ -791,6 +919,11 @@
         const tb = Number(new URLSearchParams(location.search).get('titlebar')) || 0;
         if (tb) { document.documentElement.style.setProperty('--tb', tb + 'px'); document.body.classList.add('has-tb'); }
         window.D2Nav = p => go(p);
+        try { if (localStorage.getItem('d2.socialHidden')) document.getElementById('app').classList.add('no-social'); } catch (e) { /* egal */ }
+        renderSocial(); loadPeople(true);
+        setInterval(() => loadPeople(true), 60000);
+        setInterval(pollChat, 4000);
+        setInterval(() => { if (S.settings && S.settings.loggedIn && (SOC.tab === 'chat' || SOC.chans)) loadChans(); }, 30000);
         setupRefresh();
         ghostSay(false); setInterval(() => ghostSay(true), 60000);
         setInterval(() => document.querySelectorAll('[data-count]').forEach(el => { el.textContent = until(el.dataset.count); }), 30000);

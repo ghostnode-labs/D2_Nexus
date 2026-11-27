@@ -10,6 +10,8 @@ const { D2, ARMOR_BUCKETS, ARMOR_STATS, B } = require('./d2');
 const { optimize } = require('./optimizer');
 const { Updater } = require('./updater');
 const builtin = require('./builtin');
+const { Social } = require('./social');
+const { GodRolls } = require('./godroll');
 
 const VERSION = require('../package.json').version;
 const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
@@ -35,6 +37,8 @@ class D2NexusApp {
         this.dataDir = dataDir;
         this.manifest = new Manifest({ bungie: this.bungie, dir: path.join(dataDir, 'manifest'), lang: this.store.get('lang', 'de'), log });
         this.d2 = new D2({ bungie: this.bungie, manifest: this.manifest, store });
+        this.social = new Social({ app: this, fetch });
+        this.godrolls = new GodRolls({ store, dir: path.join(dataDir, 'godrolls'), fetch, log });
     }
 
     /** eigene Bungie-App (Erweitert) oder die eingebaute GhostNode-App */
@@ -76,7 +80,7 @@ class D2NexusApp {
         }
         if (typeof s.redirect === 'string') { const r = s.redirect.trim(); if (r && !/^https:\/\/[^\s]+$/.test(r)) throw new BungieError('Die Weiterleitungs-URL muss mit https:// beginnen.', 'bad'); this.store.set('redirect', r || null); }
         if (typeof s.lang === 'string') { this.manifest.setLang(s.lang); this.store.set('lang', this.manifest.lang); }
-        if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan });
+        if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan, friends: !!s.notify.friends });
         if (typeof s.theme === 'string') this.store.set('theme', s.theme.slice(0, 20));
         if (typeof s.startPage === 'string') this.store.set('startPage', s.startPage.slice(0, 20));
         return this.settings();
@@ -213,6 +217,25 @@ class D2NexusApp {
         return 'data:' + type + ';base64,' + buf.toString('base64');
     }
 
+    /** Inventar mit God-Roll-/Guter-Roll-Markierung */
+    async inventory(force = false) {
+        const inv = await this.d2.inventory(force);
+        try { await this.godrolls.load(); } catch (e) { /* ohne Liste: nur Lieblings-Perks & Rüstung */ }
+        const items = await this.manifest.table('DestinyInventoryItemLiteDefinition');
+        this.godrolls.mark(inv.items, items);
+        return inv;
+    }
+    /** Perk-Optionen einer Waffe mit Namen (für die Anzeige „gewürfelt“) */
+    async rolledPerks(itemId) {
+        const inv = await this.d2.inventory();
+        const it = inv.items.find(i => i.id === String(itemId));
+        if (!it || !it.rolled) return { perks: [] };
+        const items = await this.manifest.table('DestinyInventoryItemLiteDefinition');
+        const fav = new Set(this.godrolls.cfg().fav.map(x => x.toLowerCase()));
+        return { perks: it.rolled.map(h => items[h] ? { hash: h, name: items[h].n, icon: items[h].i, cat: items[h].pc || '', fav: fav.has(String(items[h].n).toLowerCase()) } : null)
+            .filter(p => p && p.name && /frames|barrels|magazines|traits|origins|scopes|tubes|bowstrings|arrows|blades|guards|batteries|stocks|grips|intrinsics/i.test(p.cat || 'traits')) };
+    }
+
     /* ---------- Optimierer ---------- */
     async optimize(o = {}) {
         const inv = await this.d2.inventory();
@@ -263,7 +286,7 @@ const METHODS = Object.assign(Object.create(null), {
     chooseMembership: (a, id) => a.d2.chooseMembership(id),
     home: a => a.home(),
     characters: (a, force) => a.d2.characters(!!force),
-    inventory: (a, force) => a.d2.inventory(!!force),
+    inventory: (a, force) => a.inventory(!!force),
     move: (a, id, target, equip) => a.d2.move(String(id), String(target), { equip: !!equip }),
     equip: (a, id, cid) => a.d2.equip(String(id), String(cid)),
     lock: (a, id, state) => a.d2.lock(String(id), !!state),
@@ -314,6 +337,16 @@ const METHODS = Object.assign(Object.create(null), {
     updateCheck: a => a.updater.check(),
     updateInstall: a => a.updater.install(),
     updateCfg: (a, o) => a.updater.setCfg(o || {}),
+    people: a => a.social.people(),
+    chatMe: a => a.social.chatMe(),
+    chatChans: a => a.social.chans(),
+    chatMessages: (a, chan, after) => a.social.messages(String(chan), after),
+    chatSend: (a, target, text) => a.social.send(String(target), String(text || '')),
+    godStatus: a => a.godrolls.status(),
+    godCfg: (a, o) => a.godrolls.setCfg(o || {}),
+    godUpdate: async a => { await a.godrolls.load(true); return a.godrolls.status(); },
+    godFav: (a, name) => a.godrolls.toggleFav(name),
+    rolledPerks: (a, id) => a.rolledPerks(String(id)),
     openDataDir: a => (a.host.openDataDir ? a.host.openDataDir() : null),
     restart: a => (a.host.restart ? a.host.restart() : null)
 });

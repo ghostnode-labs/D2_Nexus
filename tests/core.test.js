@@ -406,3 +406,82 @@ test('0.4: builtin.json wird geprüft', () => {
     assert.deepStrictEqual(b.load(f), { apiKey: 'a'.repeat(32), clientId: '12', broker: '', redirect: '' });
     assert.strictEqual(b.load(f + '.fehlt'), null);
 });
+
+/* ---------- 0.5.0: God-Rolls, Freunde & Chat ---------- */
+const { GodRolls, parse: parseWl } = require('../backend/godroll');
+const WL = 'title:Test\n// Kommentar\ndimwishlist:item=101&perks=11,12,13,14#notes:PvE-Gott\ndimwishlist:item=101&perks=21,22\ndimwishlist:item=-69420&perks=31,32\ndimwishlist:item=-5&perks=1\nunsinn\n';
+const NAMES = { 11: { n: 'Rahmen' }, 12: { n: 'Magazin' }, 13: { n: 'Wolfsrudel' }, 14: { n: 'Rampage' }, 99: { n: 'Rampage' }, 21: { n: 'A' }, 22: { n: 'B' }, 31: { n: 'Fav1' }, 32: { n: 'Fav2' }, 50: { n: 'Lieblingsperk' }, 51: { n: 'Zweiter' } };
+
+test('0.5: Wunschliste lesen', () => {
+    const p = parseWl(WL);
+    assert.strictEqual(p.count, 3);
+    assert.strictEqual(p.map.get('101').length, 2);
+    assert.strictEqual(p.map.get('101')[0].notes, 'PvE-Gott');
+    assert.ok(!p.map.has('-5'), 'Müll-Rolls ignoriert');
+});
+
+test('0.5: God-Roll, verbesserter Perk über den Namen, guter Roll, Lieblings-Perks, Rüstung', async () => {
+    const { store, dir } = appWithMock();
+    let fetched = 0;
+    const gr = new GodRolls({ store, dir, fetch: async () => { fetched++; return { ok: true, status: 200, text: async () => WL, headers: { get: () => 'etag1' } }; } });
+    await gr.load();
+    assert.strictEqual(fetched, 1);
+    const W = 1498876634, H = 3448274439;
+    const items = [
+        { id: 'a', hash: 101, bucket: W, rolled: [11, 12, 13, 99] },        // 99 = „Rampage“ verbessert → God-Roll
+        { id: 'b', hash: 101, bucket: W, rolled: [11, 12, 13, 7] },         // 3/4 → gut
+        { id: 'c', hash: 555, bucket: W, rolled: [50, 51] },                // Lieblings-Perks
+        { id: 'd', hash: 555, bucket: W, rolled: [7] },
+        ...[60, 55, 50, 45, 40, 35, 30].map((t, k) => ({ id: 'h' + k, hash: 1, bucket: H, classType: 1, total: t }))
+    ];
+    gr.toggleFav('Lieblingsperk'); gr.toggleFav('Zweiter');
+    gr.mark(items, NAMES);
+    const by = id => items.find(i => i.id === id).roll;
+    assert.strictEqual(by('a').kind, 'god'); assert.strictEqual(by('a').notes, 'PvE-Gott');
+    assert.strictEqual(by('b').kind, 'good');
+    assert.strictEqual(by('c').kind, 'good'); assert.match(by('c').why, /Lieblings/);
+    assert.strictEqual(by('d'), undefined);
+    assert.strictEqual(by('h0').kind, 'good'); assert.strictEqual(by('h1').kind, 'good'); assert.strictEqual(by('h2'), undefined);
+    // zweites Laden am selben Tag: aus der Datei
+    gr.map = null; await gr.load(); assert.strictEqual(fetched, 1);
+    // abschaltbar
+    gr.setCfg({ enabled: false }); gr.mark(items, NAMES); assert.strictEqual(by('a'), undefined);
+    assert.throws(() => gr.setCfg({ custom: 'http://unsicher' }), /https/);
+});
+
+test('0.5: God-Roll-Liste offline: alter Stand bleibt', async () => {
+    const { store, dir } = appWithMock();
+    const ok = new GodRolls({ store, dir, fetch: async () => ({ ok: true, status: 200, text: async () => WL, headers: { get: () => '' } }) });
+    await ok.load();
+    const off = new GodRolls({ store, dir, fetch: async () => { throw new Error('offline'); } });
+    const m = await off.load(true);
+    assert.ok(m && m.get('101'));
+    assert.match(off.status().error, /offline/);
+});
+
+test('0.5: Freunde + Clan zusammengeführt, online zuerst, „neu online“', async () => {
+    const { app } = appWithMock([
+        [/Social\/Friends/, () => R(OK({ friends: [{ bungieGlobalDisplayName: 'Kai', bungieGlobalDisplayNameCode: 7, onlineStatus: 0, bungieNetUser: { membershipId: '222' } }, { bungieGlobalDisplayName: 'Mo', bungieGlobalDisplayNameCode: 1, onlineStatus: 1, bungieNetUser: { membershipId: '444' } }] }))],
+        [/GroupV2\/User/, () => R(OK({ results: [{ group: { groupId: '900', name: 'Ghosts', memberCount: 2, clanInfo: { clanCallsign: 'GN' } } }] }))],
+        [/GroupV2\/900\/Members/, () => R(OK({ results: [{ isOnline: true, memberType: 2, destinyUserInfo: { bungieGlobalDisplayName: 'Kai', bungieGlobalDisplayNameCode: 7, membershipType: 3, membershipId: '5001' }, bungieNetUserInfo: { membershipId: '222' } }] }))]
+    ]);
+    const r = await app.social.people();
+    assert.strictEqual(r.people[0].name, 'Kai'); assert.ok(r.people[0].online && r.people[0].clan && r.people[0].friend);
+    assert.strictEqual(r.people.length, 2);
+    assert.deepStrictEqual(r.cameOnline, []);
+});
+
+test('0.5: Chat über den GhostNode-Server mit Bungie-Token', async () => {
+    const seen = [];
+    const { app } = appWithMock([[/d2chat\.php/, (u, o) => { seen.push({ u, o }); const a = new URL(u).searchParams.get('a'); return R(a === 'chans' ? { chans: [{ chan: 'clan:900', name: 'Ghosts', kind: 'clan', unread: 2 }] } : a === 'send' ? { ok: true, id: 5 } : { msgs: [] }); }]]);
+    const c = await app.social.chans();
+    assert.strictEqual(c.chans[0].unread, 2);
+    assert.strictEqual(seen[0].o.headers.Authorization, 'Bearer TOK');
+    await app.social.send('222', 'Hallo');
+    assert.deepStrictEqual(JSON.parse(seen[1].o.body), { to: '222', text: 'Hallo' });
+    await app.social.send('clan:900', 'Hi Clan');
+    assert.deepStrictEqual(JSON.parse(seen[2].o.body), { chan: 'clan:900', text: 'Hi Clan' });
+    assert.throws(() => app.social.messages('../etc', 0), /Ungültiger Kanal/);
+    assert.throws(() => app.social.send('clan:900', '   '), /Leere/);
+    assert.throws(() => app.social.send('clan:900', 'x'.repeat(1001)), /1000/);
+});

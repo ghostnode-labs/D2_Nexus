@@ -6,6 +6,26 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.5.0
+
+- **God rolls & good rolls**
+  - ⭐ marks weapons that have every perk of a recommended roll. All rolled perk options count, not just the plugged ones, and enhanced perks are matched by name.
+  - ◆ marks good rolls:
+    - at least ¾ of a recommended roll
+    - or 2 of your favorite perks
+    - or armor whose stat total is in the top 15 % of your pieces for that slot
+  - Search with `is:godroll` / `is:gut`.
+  - The hover card shows the roll notes.
+  - In the item details, click a rolled perk to mark it as a favorite perk.
+  - Data: the open community wish list "voltron" by 48klocs and contributors (github.com/48klocs/dim-wish-list-sources, MIT license). It is checked daily and cached locally; you can switch to "choosy_voltron" or your own list URL.
+- **Friends & chat in the right sidebar**
+  - Bungie friends and clan members merged into one list, online first, with search.
+  - Click a person to see their current activity and light.
+  - Optional toast when friends come online.
+  - Chat with D2 Nexus users: a clan channel and direct messages. It runs through the GhostNode server (MySQL) and identifies you by your Bungie sign-in, so no extra account is needed. Messages are kept for 30 days.
+  - Hide or show the sidebar with `F` or 👥.
+- Scrollbars removed from the side panels, the navigation is more compact, and the item details now open as a drawer over the right sidebar.
+
 ### New in 0.4.1
 
 - First build with the built-in Bungie app enabled: just sign in.
