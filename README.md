@@ -6,6 +6,10 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.4.1
+
+- First build with the built-in Bungie app enabled: just sign in.
+
 ### New in 0.4.0
 
 - **Bungie API built in**: just click "Sign in with Bungie". You no longer need your own Bungie application.
