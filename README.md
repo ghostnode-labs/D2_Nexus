@@ -6,6 +6,10 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.9.1
+
+- Fix: the inventory could stop loading with “nameOf(...).toLowerCase is not a function” when an item carried a perk without a name in the Bungie manifest. Such perks are now simply skipped when checking god rolls.
+
 ### New in 0.9.0
 
 - **Weapon & armor popup**: a large detail view for any weapon or armor piece. Open it by clicking an item on a guardian profile, at vendors and Xûr, in collections or in the item database. In the inventory, right-click an item or use "⤢ Großansicht".

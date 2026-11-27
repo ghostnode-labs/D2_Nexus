@@ -449,6 +449,15 @@ test('0.5: God-Roll, verbesserter Perk über den Namen, guter Roll, Lieblings-Pe
     assert.throws(() => gr.setCfg({ custom: 'http://unsicher' }), /https/);
 });
 
+test('0.9.1: Plugs ohne Namen im Manifest bringen die God-Roll-Markierung nicht zum Absturz', async () => {
+    const { store, dir } = appWithMock();
+    const gr = new GodRolls({ store, dir, fetch: async () => ({ ok: true, status: 200, text: async () => WL, headers: { get: () => 'e' } }) });
+    await gr.load();
+    const names = Object.assign({}, NAMES, { 7: { n: '' }, 8: { i: '/x.png' }, 9: 42 });
+    const items = [{ id: 'x', hash: 101, bucket: 1498876634, rolled: [7, 8, 9, 11] }];
+    assert.doesNotThrow(() => gr.mark(items, names));
+});
+
 test('0.5: God-Roll-Liste offline: alter Stand bleibt', async () => {
     const { store, dir } = appWithMock();
     const ok = new GodRolls({ store, dir, fetch: async () => ({ ok: true, status: 200, text: async () => WL, headers: { get: () => '' } }) });

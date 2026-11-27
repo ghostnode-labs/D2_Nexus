@@ -119,7 +119,7 @@ class GodRolls {
      * @param names Map/Objekt plugHash → Name (Manifest)
      */
     mark(items, names) {
-        const nameOf = h => { const d = names[h] || names[String(h)]; return d ? (d.n || d) : ''; };
+        const nameOf = h => { const d = names[h] || names[String(h)]; const n = typeof d === 'string' ? d : d && d.n; return typeof n === 'string' ? n : ''; };   // Plugs ohne Namen (Manifest-Einträge mit leerem n) nicht als Objekt weitergeben
         const fav = new Set(this.cfg().fav.map(x => x.toLowerCase()));
         const map = this.cfg().enabled ? this.map : null;
         const any = map ? map.get(ANY_ITEM) || [] : [];
