@@ -456,6 +456,54 @@ class D2 {
         return { alerts: (r || []).map(x => ({ key: x.AlertKey, html: x.AlertHtml, level: x.AlertLevel, link: x.AlertLink, time: x.AlertTimestamp })) };
     }
 
+    /* ---------- Raid- & Dungeon-Zähler (alle Charaktere zusammen) ---------- */
+    async completions() {
+        const a = await this.me();
+        const chars = (await this.characters()).characters;
+        const adefs = await this.m.table('DestinyActivityDefinition');
+        const sum = new Map();
+        for (const c of chars) {
+            const r = await this.b.req(`/Destiny2/${a.membershipType}/Account/${a.membershipId}/Character/${c.id}/Stats/AggregateActivityStats/`, { auth: true });
+            for (const x of r.activities || []) {
+                const d = adefs[x.activityHash]; if (!d || !d.n) continue;
+                const kind = d.mode === 4 ? 'raid' : d.mode === 82 ? 'dungeon' : null; if (!kind) continue;
+                const v = k => x.values && x.values[k] ? x.values[k].basic.value : 0;
+                const name = d.n.replace(/:\s*(Meister|Master|Normal|Legende|Legend|Wettbewerb|Contest).*$/i, '').trim();
+                const key = kind + ':' + name;
+                const o = sum.get(key) || { name, kind, image: d.pi, clears: 0, kills: 0, deaths: 0, seconds: 0, fastest: 0, byClass: {} };
+                const cl = v('activityCompletions');
+                o.clears += cl; o.kills += v('activityKills'); o.deaths += v('activityDeaths'); o.seconds += v('activitySecondsPlayed');
+                const f = v('fastestCompletionMsForActivity'); if (f && (!o.fastest || f < o.fastest)) o.fastest = f;
+                o.byClass[c.className] = (o.byClass[c.className] || 0) + cl;
+                sum.set(key, o);
+            }
+        }
+        const list = [...sum.values()].filter(x => x.clears > 0 || x.seconds > 0).sort((x, y) => y.clears - x.clears);
+        return { raids: list.filter(x => x.kind === 'raid'), dungeons: list.filter(x => x.kind === 'dungeon'), totalRaids: list.filter(x => x.kind === 'raid').reduce((s, x) => s + x.clears, 0), totalDungeons: list.filter(x => x.kind === 'dungeon').reduce((s, x) => s + x.clears, 0) };
+    }
+
+    /** Zufalls-Loadout: je Waffenfach eine Waffe, je Rüstungsfach ein Teil – höchstens ein exotisches von jeder Sorte */
+    async randomLoadout(characterId, { rnd = Math.random, armor = true } = {}) {
+        const inv = await this.inventory(true);
+        const c = (await this.characters()).characters.find(x => x.id === characterId);
+        if (!c) throw new BungieError('Unbekannter Charakter.', 'bad');
+        const pick = (list) => list.length ? list[Math.floor(rnd() * list.length)] : null;
+        const usable = i => !!i.id && i.canEquip !== false && (i.classType === 3 || i.classType === c.classType) && i.location !== B.postmaster && (i.owner === characterId || (i.transferable && !i.equipped));
+        const chosen = [];
+        for (const group of [WEAPON_BUCKETS, armor ? ARMOR_BUCKETS : []]) {
+            let exoticUsed = false;
+            for (const b of group) {
+                const opts = inv.items.filter(i => i.bucket === b && usable(i) && !(exoticUsed && i.exotic));
+                const it = pick(opts); if (!it) continue;
+                if (it.exotic) exoticUsed = true;
+                chosen.push(it);
+            }
+        }
+        if (!chosen.length) throw new BungieError('Nichts zum Auswürfeln gefunden.', 'bad');
+        const r = await this.equipMany(chosen.map(i => i.id), characterId);
+        return { ...r, items: chosen.map(i => ({ id: i.id, name: i.name, icon: i.icon, exotic: i.exotic })) };
+    }
+
     /* ---------- Gegenstands-Details ---------- */
     async itemDetail(hashOrId) {
         const items = await this.m.table('DestinyInventoryItemLiteDefinition');

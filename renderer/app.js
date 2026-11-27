@@ -22,13 +22,30 @@
     const NAV = [
         ['Start', [['home', '🏠', 'Übersicht']]],
         ['Ausrüstung', [['inventory', '🎒', 'Inventar'], ['loadouts', '🧩', 'Loadouts'], ['optimizer', '📐', 'Rüstungs-Optimierer'], ['vaultclean', '🧹', 'Tresor aufräumen']]],
-        ['Fortschritt', [['weekly', '📅', 'Woche & Meilensteine'], ['season', '🌟', 'Saison'], ['triumphs', '🏆', 'Triumphe & Titel'], ['collections', '📚', 'Sammlungen']]],
+        ['Fortschritt', [['weekly', '📅', 'Woche & Meilensteine'], ['checklist', '✅', 'Wochen-Checkliste'], ['raids', '🏰', 'Raids & Dungeons'], ['season', '🌟', 'Saison'], ['triumphs', '🏆', 'Triumphe & Titel'], ['collections', '📚', 'Sammlungen']]],
         ['Welt', [['vendors', '🛒', 'Händler'], ['xur', '👁', 'Xûr']]],
         ['Gemeinschaft', [['clan', '🛡', 'Clan'], ['friends', '👥', 'Freunde'], ['search', '🔎', 'Spielersuche']]],
         ['Statistik', [['activities', '📜', 'Aktivitäten'], ['stats', '📊', 'Statistik']]],
-        ['Mehr', [['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
+        ['Mehr', [['card', '🪪', 'Hüter-Karte'], ['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
     ];
-    const NEED_LOGIN = new Set(['inventory', 'loadouts', 'optimizer', 'vaultclean', 'season', 'triumphs', 'collections', 'vendors', 'clan', 'friends', 'activities', 'stats']);
+    const NEED_LOGIN = new Set(['inventory', 'loadouts', 'optimizer', 'vaultclean', 'season', 'triumphs', 'collections', 'vendors', 'clan', 'friends', 'activities', 'stats', 'raids', 'card']);
+
+    /* ---------- Spielereien: Geist-Sprüche & Farbschemata ---------- */
+    const GHOST = [
+        'Hüter, dein Tresor ist kein Museum. Na ja … fast.', 'Ich habe nachgezählt: Du hast schon wieder zu viele Handfeuerwaffen.',
+        'Kleiner Tipp: Sperr deine Lieblingswaffe, bevor du zerlegst.', 'Der Reset kommt dienstags. Ich zähle mit.',
+        'Glimmer ist auch nur Glanz mit Zahlen.', 'Wenn du mich fragst: Der Raid geht heute noch.',
+        'Ich habe deine Rüstung durchgerechnet. Sie mag dich.', 'Postmeister voll? Ich sag ja nur.',
+        'Licht ist nicht alles. Aber es hilft.', 'Neue Woche, neue Rotation, neues Glück.',
+        'Ich bin nur ein kleiner Geist – aber mit großem Inventar-Wissen.', 'Freitag ist Händler-Tag. Ich hab ein Auge drauf.',
+        'Du hast heute schon eine Kugel geworfen? Gut so.', 'Doppelte Waffen? Ich markiere sie gern für dich.',
+        'Klick mich ruhig noch mal an. Ich hab Zeit.'
+    ];
+    let ghostI = Math.floor(Math.random() * GHOST.length);
+    function ghostSay(next) { if (next) ghostI = (ghostI + 1 + Math.floor(Math.random() * (GHOST.length - 1))) % GHOST.length; const g = document.getElementById('ghost'); if (g) g.textContent = GHOST[ghostI]; }
+    const THEMES = [['nexus', 'Nexus (Cyan)'], ['solar', 'Solar'], ['arc', 'Arkus'], ['void', 'Leere'], ['stasis', 'Stasis'], ['strand', 'Strang'], ['prism', 'Prisma']];
+    function applyTheme(t) { document.documentElement.dataset.theme = THEMES.some(x => x[0] === t) ? t : 'nexus'; }
+    const dailyReset = () => { const n = new Date(); const d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), 17)); if (d <= n) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
 
     async function api(name, ...args) {
         const r = await window.d2.call(name, ...args);
@@ -76,6 +93,9 @@
         if (h.alerts && h.alerts.alerts && h.alerts.alerts.length) out += '<div class="panel" style="margin-bottom:14px;border-color:var(--warn)"><div class="ptitle">// Hinweise von Bungie</div>' + h.alerts.alerts.map(a => '<div>' + esc(a.html.replace(/<[^>]+>/g, '')) + '</div>').join('') + '</div>';
         if (h.profile && !h.profile.error) out += charsHtml(h.profile.characters, false);
         else if (!h.loggedIn) out += '<div class="panel" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><div><b>Nicht angemeldet.</b> <span class="muted">Ohne Anmeldung siehst du Woche, Händler-Rotation und News.</span></div><button class="btn" data-act="login">Mit Bungie anmelden</button></div></div>';
+        out += '<div class="grid sm" style="margin-bottom:14px"><div class="panel"><div class="ptitle">// Täglicher Reset</div><div class="big" data-count="' + esc(dailyReset()) + '">' + esc(until(dailyReset())) + '</div></div>'
+            + (h.milestones && h.milestones.resetAt ? '<div class="panel"><div class="ptitle">// Wochen-Reset</div><div class="big" data-count="' + esc(h.milestones.resetAt) + '">' + esc(until(h.milestones.resetAt)) + '</div></div>' : '')
+            + '<div class="panel"><div class="ptitle">// Wochen-Checkliste</div><div id="home-check" class="muted small">…</div></div></div>';
         out += '<div class="grid">';
         if (h.profile && !h.profile.error) {
             const p = h.profile;
@@ -91,6 +111,7 @@
         if (h.news && !h.news.error) out += '<div class="panel"><div class="ptitle">// Neuigkeiten</div><div class="list">' + h.news.articles.slice(0, 6).map(n => '<div class="li" style="cursor:pointer" data-act="open" data-url="' + esc(n.link) + '">' + (n.image ? '<img src="' + esc(img(n.image)) + '" style="width:64px;height:36px;object-fit:cover">' : '') + '<div class="grow"><div class="n">' + esc(n.title) + '</div><div class="muted small">' + esc(dt(n.date)) + '</div></div></div>').join('') + '</div></div>';
         out += '</div>';
         view(out);
+        api('checklist').then(c => { const el = $('#home-check'); if (el) el.innerHTML = '<div class="big">' + c.done.length + ' / ' + c.items.length + '</div><div class="bar" style="margin-top:6px"><i style="width:' + Math.round(c.done.length / Math.max(1, c.items.length) * 100) + '%"></i></div><a href="#" data-act="go" data-p="checklist" class="small">öffnen</a>'; }).catch(() => {});
     };
     const kv = (k, v) => '<div class="kv"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
     function charsHtml(chars, drop) {
@@ -119,7 +140,8 @@
         const match = window.D2Filter.compile(S.search, { tags: S.tags.tags, notes: S.tags.notes, dupes: window.D2Filter.dupes(inv.items) });
         const cols = chars.length + 1;
         const tpl = 'grid-template-columns: repeat(' + chars.length + ', minmax(190px, 1fr)) minmax(320px, 2fr)';
-        let out = charsHtml(chars, true);
+        let out = '<div class="row" style="justify-content:flex-end;margin-bottom:8px"><span class="muted small">' + inv.items.filter(i => i.id && match(i)).length + ' Treffer</span>' + (S.compare ? '<span class="tag on">Vergleich: ' + esc(S.compare.name) + ' <a href="#" data-act="cmp-clear">✕</a></span>' : '') + '<button class="btn ghost small" data-act="csv">⇩ Als CSV exportieren</button><button class="btn ghost small" data-act="help">⌨ Tastenkürzel</button></div>';
+        out += charsHtml(chars, true);
         const post = chars.map(c => inv.items.filter(i => i.owner === c.id && i.location === B.postmaster));
         if (post.some(p => p.length)) out += '<div class="panel" style="margin-bottom:12px"><div class="ptitle">// Postmeister</div><div class="inv-head" style="' + tpl + '">' + post.map((p, k) => '<div class="inv-col"><div class="items">' + p.map(i => itemTile(i, { dim: !match(i) })).join('') + '</div>' + (p.length ? '<button class="btn ghost small" style="margin-top:6px" data-act="pull" data-c="' + esc(chars[k].id) + '">Alles abholen (' + p.length + ')</button>' : '') + '</div>').join('') + '<div></div></div></div>';
         out += '<div class="inv"><div class="inv-head" style="' + tpl + '">' + chars.map(c => '<div class="muted small">' + esc(c.className) + '</div>').join('') + '<div class="muted small">Tresor (' + inv.vaultCount + ' / 700)</div></div>';
@@ -157,6 +179,8 @@
         h += '<h5>Verschieben</h5><div class="row">' + chars.map(c => '<button class="btn ghost small" data-act="move" data-id="' + esc(i.id) + '" data-t="' + esc(c.id) + '"' + (i.transferable ? '' : ' disabled') + '>→ ' + esc(c.className) + '</button>'
             + ((i.classType === 3 || i.classType === c.classType) && i.canEquip ? '<button class="btn small" data-act="equipto" data-id="' + esc(i.id) + '" data-t="' + esc(c.id) + '">Ausrüsten</button>' : '')).join('')
             + (i.owner !== 'vault' ? '<button class="btn ghost small" data-act="move" data-id="' + esc(i.id) + '" data-t="vault"' + (i.transferable ? '' : ' disabled') + '>→ Tresor</button>' : '') + '</div>';
+        h += '<div class="row" style="margin-top:8px"><button class="btn ghost small" data-act="cmp" data-id="' + esc(i.id) + '">⇄ ' + (S.compare && S.compare.id !== i.id ? 'Mit „' + esc(S.compare.name) + '“ vergleichen' : 'Zum Vergleich merken') + '</button></div>';
+        if (S.compare && S.compare.id !== i.id) h += compareHtml(S.compare, i);
         h += '<h5>Markieren</h5><div class="row"><button class="btn ghost small" data-act="lock" data-id="' + esc(i.id) + '" data-s="' + (i.locked ? 0 : 1) + '">' + (i.locked ? '🔓 Entsperren' : '🔒 Sperren') + '</button>'
             + '<select data-act="tag" data-id="' + esc(i.id) + '"><option value="">– Tag –</option>' + S.tags.list.map(t => '<option' + (S.tags.tags[i.id] === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>'
             + '<textarea data-act="note" data-id="' + esc(i.id) + '" rows="2" style="width:100%;margin-top:6px" placeholder="Notiz …">' + esc(S.tags.notes[i.id] || '') + '</textarea>';
@@ -178,6 +202,13 @@
         $('#detail').innerHTML = h; $('#detail').hidden = false;
         if (S.page === 'inventory') renderInventory();
     }
+    function compareHtml(a, b) {
+        const keys = [...new Set([...Object.keys(a.stats || {}), ...Object.keys(b.stats || {})])];
+        const names = Object.fromEntries(Object.entries(S.inv.statNames || {}).map(([k, v]) => [k, v.n]));
+        const rows = keys.map(k => { const x = (a.stats || {})[k] || 0, y = (b.stats || {})[k] || 0; if (!x && !y) return ''; const d = y - x;
+            return '<tr><td class="muted">' + esc(names[k] || ('#' + k)) + '</td><td>' + x + '</td><td>' + y + '</td><td class="' + (d > 0 ? 'ok' : d < 0 ? 'bad' : 'muted') + '">' + (d > 0 ? '+' : '') + d + '</td></tr>'; }).join('');
+        return '<h5>Vergleich</h5><table class="t"><tr><th>Wert</th><th>' + esc(a.name.slice(0, 14)) + '</th><th>' + esc(b.name.slice(0, 14)) + '</th><th>±</th></tr>' + (a.power || b.power ? '<tr><td class="muted">Licht</td><td>' + a.power + '</td><td>' + b.power + '</td><td class="' + (b.power > a.power ? 'ok' : b.power < a.power ? 'bad' : 'muted') + '">' + (b.power - a.power) + '</td></tr>' : '') + rows + '</table><div class="muted small">Grün = rechts besser. Namen unbekannter Werte erscheinen als #Nummer.</div>';
+    }
     async function showSockets(id) {
         $('#sockets').innerHTML = '<div class="loading">Lade Sockel …</div>';
         const r = await api('plugOptions', id);
@@ -198,7 +229,8 @@
         if (!S.inv) await loadInv();
         const [mine, game] = await Promise.all([api('loadouts'), api('gameLoadouts').catch(e => ({ error: e.message }))]);
         const chars = S.chars.characters;
-        let out = '<div class="panel" style="margin-bottom:14px"><div class="ptitle">// Aktuelle Ausrüstung speichern</div><div class="row">' + chars.map(c => '<button class="btn" data-act="lo-snap" data-c="' + esc(c.id) + '">＋ ' + esc(c.className) + '</button>').join('') + '</div></div>';
+        let out = '<div class="grid" style="margin-bottom:14px"><div class="panel"><div class="ptitle">// Aktuelle Ausrüstung speichern</div><div class="row">' + chars.map(c => '<button class="btn" data-act="lo-snap" data-c="' + esc(c.id) + '">＋ ' + esc(c.className) + '</button>').join('') + '</div></div>'
+            + '<div class="panel"><div class="ptitle">// 🎲 Zufalls-Loadout</div><div class="muted small" style="margin-bottom:8px">Würfelt Waffen (und Rüstung) aus deinem ganzen Bestand und rüstet sie aus. Für mutige Hüter.</div><div class="row">' + chars.map(c => '<button class="btn gold" data-act="dice" data-c="' + esc(c.id) + '">🎲 ' + esc(c.className) + '</button>').join('') + '<label class="small"><input type="checkbox" id="dice-armor" checked> mit Rüstung</label></div><div id="dice-res"></div></div></div>';
         out += '<div class="ptitle">// Meine Loadouts (D2 Nexus)</div>';
         out += mine.length ? '<div class="grid">' + mine.map(l => '<div class="panel"><div class="ptitle"><span>' + esc(l.name) + '</span><span class="muted small">' + esc(CLASS_NAMES[l.classType]) + '</span></div><div class="items">' + l.items.map(i => '<div class="it" title="' + esc(i.name) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')"></div>').join('') + '</div><div class="row" style="margin-top:10px">'
             + chars.filter(c => l.classType === 3 || c.classType === l.classType).map(c => '<button class="btn small" data-act="lo-apply" data-id="' + l.id + '" data-c="' + esc(c.id) + '">Anlegen: ' + esc(c.className) + '</button>').join('')
@@ -271,6 +303,83 @@
         if (m.mine && S.chars) out += '<div class="ptitle" style="margin-top:18px">// Mein Fortschritt diese Woche</div><div class="grid">' + S.chars.characters.map(c => '<div class="panel"><div class="ptitle">// ' + esc(c.className) + '</div><div class="list">' + (m.mine[c.id] || []).filter(x => x.rewards.length).map(x => '<div class="li">' + (x.icon ? '<img src="' + esc(img(x.icon)) + '">' : '') + '<div class="grow n">' + esc(x.name) + '</div>' + (x.rewards.every(r => r.earned) ? '<span class="ok">✔</span>' : '<span class="muted">' + x.rewards.filter(r => r.earned).length + '/' + x.rewards.length + '</span>') + '</div>').join('') + '</div></div>').join('') + '</div>';
         view(out);
     };
+
+    /* ---------- Wochen-Checkliste ---------- */
+    PAGES.checklist = async () => {
+        const c = await api('checklist');
+        const done = new Set(c.done);
+        view('<div class="panel" style="max-width:640px"><div class="ptitle">// Diese Woche <span class="muted small">leert sich beim Reset (' + esc(until(c.week)) + ')</span></div><div class="list">'
+            + c.items.map(i => '<label class="li" style="cursor:pointer"><input type="checkbox" data-act="ck-toggle" data-id="' + esc(i.id) + '"' + (done.has(i.id) ? ' checked' : '') + '><div class="grow n" style="' + (done.has(i.id) ? 'text-decoration:line-through;opacity:.6' : '') + '">' + esc(i.text) + '</div><button class="btn ghost small" data-act="ck-del" data-id="' + esc(i.id) + '">✕</button></label>').join('')
+            + '</div><div class="row" style="margin-top:10px"><input id="ck-new" placeholder="Neuer Punkt, z. B. „Dungeon mit Clan“" style="flex:1" maxlength="80"><button class="btn" data-act="ck-add">＋</button></div>'
+            + (done.size === c.items.length && c.items.length ? '<div class="ok" style="margin-top:10px">🎉 Alles erledigt – gute Woche, Hüter!</div>' : '') + '</div>');
+        if (done.size === c.items.length && c.items.length) confetti();
+    };
+
+    /* ---------- Raids & Dungeons ---------- */
+    PAGES.raids = async () => {
+        loading('Zähle Abschlüsse über alle Charaktere …');
+        const r = await api('completions');
+        const ms = n => { if (!n) return '–'; const s = Math.round(n / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+        const tbl = (list) => list.length ? '<table class="t"><tr><th>Aktivität</th><th>Abschlüsse</th><th>pro Klasse</th><th>Schnellste</th><th>Zeit gesamt</th><th>K / T</th></tr>' + list.map(x => '<tr><td>' + esc(x.name) + '</td><td><b>' + num(x.clears) + '</b></td><td class="muted small">' + esc(Object.entries(x.byClass).filter(([, n]) => n).map(([c, n]) => c + ' ' + n).join(' · ')) + '</td><td>' + ms(x.fastest) + '</td><td>' + esc(dur(x.seconds)) + '</td><td>' + num(x.kills) + ' / ' + num(x.deaths) + '</td></tr>').join('') + '</table>' : '<div class="empty">Noch nichts.</div>';
+        view('<div class="grid sm" style="margin-bottom:14px"><div class="panel"><div class="ptitle">// Raid-Abschlüsse</div><div class="big">' + num(r.totalRaids) + '</div><div class="muted small">' + esc(raidRank(r.totalRaids)) + '</div></div><div class="panel"><div class="ptitle">// Dungeon-Abschlüsse</div><div class="big">' + num(r.totalDungeons) + '</div></div></div>'
+            + '<div class="panel" style="margin-bottom:14px"><div class="ptitle">// Raids</div>' + tbl(r.raids) + '</div><div class="panel"><div class="ptitle">// Dungeons</div>' + tbl(r.dungeons) + '</div>');
+    };
+    const raidRank = n => n >= 500 ? 'Legende der Raids' : n >= 200 ? 'Raid-Veteran' : n >= 100 ? 'Erfahren' : n >= 25 ? 'Auf dem Weg' : n >= 1 ? 'Frischling' : 'Noch kein Raid – Zeit wird’s!';
+
+    /* ---------- Hüter-Karte (PNG zum Teilen) ---------- */
+    PAGES.card = async () => {
+        loading();
+        if (!S.chars) S.chars = await api('characters');
+        const chars = S.chars.characters;
+        const cid = S.cache.cardChar || chars[0].id;
+        view('<div class="tabs">' + chars.map(c => '<button class="btn' + (c.id === cid ? ' on' : '') + '" data-act="card-char" data-c="' + esc(c.id) + '">' + esc(c.className) + '</button>').join('') + '</div><div class="panel" style="display:inline-block"><canvas id="cardc" width="1200" height="630" style="width:600px;max-width:100%;border-radius:6px"></canvas><div class="row" style="margin-top:10px"><button class="btn" data-act="card-save">⇩ Als PNG speichern</button><span class="muted small">Zum Teilen auf Discord & Co.</span></div></div>');
+        const [rec, rd] = await Promise.all([api('records').catch(() => null), api('completions').catch(() => null)]);
+        const c = chars.find(x => x.id === cid);
+        const bg = c.emblemBg ? await api('imageData', c.emblemBg).catch(() => null) : null;
+        await drawCard($('#cardc'), { c, me: S.chars.account, rank: S.chars.guardianRank, minutes: S.chars.minutesTotal, score: rec ? rec.score : null, seals: rec ? rec.seals.filter(x => x.complete).length : null, raids: rd ? rd.totalRaids : null, dungeons: rd ? rd.totalDungeons : null, bg });
+    };
+    function loadImg(src) { return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+    async function drawCard(cv, d) {
+        const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+        const acc = getComputedStyle(document.documentElement).getPropertyValue('--cyan').trim() || '#38d5e6';
+        g.fillStyle = '#0a0d14'; g.fillRect(0, 0, W, H);
+        const bg = await loadImg(d.bg);
+        if (bg) { g.globalAlpha = .55; g.drawImage(bg, 0, 0, W, W * bg.height / bg.width); g.globalAlpha = 1; }
+        const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, 'rgba(10,13,20,.2)'); grad.addColorStop(1, 'rgba(10,13,20,.96)'); g.fillStyle = grad; g.fillRect(0, 0, W, H);
+        g.strokeStyle = acc; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
+        g.fillStyle = acc; g.font = '700 26px Segoe UI, sans-serif'; g.fillText('D2 NEXUS · HÜTER-KARTE', 48, 64);
+        g.fillStyle = '#fff'; g.font = '800 72px Segoe UI, sans-serif'; g.fillText(d.me.displayName || 'Hüter', 48, 170);
+        g.fillStyle = '#c9d4e2'; g.font = '400 30px Segoe UI, sans-serif'; g.fillText(d.c.className + (d.c.race ? ' · ' + d.c.race : '') + (d.c.titleName ? ' · „' + d.c.titleName + '“' : ''), 48, 220);
+        g.fillStyle = '#ceae33'; g.font = '800 110px Segoe UI, sans-serif'; g.textAlign = 'right'; g.fillText('✦' + d.c.light, W - 48, 175); g.textAlign = 'left';
+        const box = [['Hüter-Rang', d.rank], ['Spielzeit', Math.round(d.minutes / 60) + ' h'], ['Triumph-Punkte', d.score === null ? '–' : num(d.score)], ['Titel', d.seals === null ? '–' : d.seals], ['Raids', d.raids === null ? '–' : num(d.raids)], ['Dungeons', d.dungeons === null ? '–' : num(d.dungeons)]];
+        box.forEach(([k, v], i) => {
+            const x = 48 + (i % 3) * 370, y = 300 + Math.floor(i / 3) * 140;
+            g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(x, y, 340, 112);
+            g.fillStyle = acc; g.fillRect(x, y, 4, 112);
+            g.fillStyle = '#8796ad'; g.font = '600 22px Segoe UI, sans-serif'; g.fillText(k.toUpperCase(), x + 22, y + 38);
+            g.fillStyle = '#fff'; g.font = '800 46px Segoe UI, sans-serif'; g.fillText(String(v), x + 22, y + 92);
+        });
+        g.fillStyle = '#8796ad'; g.font = '400 20px Segoe UI, sans-serif'; g.fillText((d.me.bungieName || '') + ' · ' + new Date().toLocaleDateString('de-DE') + ' · ghostnode-labs.dev', 48, H - 30);
+    }
+
+    /* ---------- Konfetti (wenn alles erledigt ist) ---------- */
+    function confetti() {
+        const cv = document.createElement('canvas'); cv.width = innerWidth; cv.height = innerHeight; cv.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99';
+        document.body.appendChild(cv); const g = cv.getContext('2d');
+        const cols = ['#38d5e6', '#ceae33', '#f87171', '#4ade80', '#a78bfa'];
+        const ps = Array.from({ length: 140 }, () => ({ x: Math.random() * cv.width, y: -20 - Math.random() * 200, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 3, r: Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)], a: Math.random() * 6 }));
+        let t = 0; (function f() { g.clearRect(0, 0, cv.width, cv.height); for (const p of ps) { p.x += p.vx; p.y += p.vy; p.a += .1; g.fillStyle = p.c; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillRect(-4, -2, 8, 4); g.restore(); } if (++t < 180) requestAnimationFrame(f); else cv.remove(); })();
+    }
+
+    /* ---------- Tastenkürzel-Hilfe ---------- */
+    function help() {
+        const n = NAV.flatMap(([, items]) => items).slice(0, 9);
+        const el = document.createElement('div');
+        el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:60';
+        el.innerHTML = '<div class="panel" style="min-width:420px"><div class="ptitle">// Tastenkürzel</div>' + [['Alt + 1 … 9', n.map((x, i) => (i + 1) + ' ' + x[2]).join(', ')], ['Strg + F', 'Suche im Inventar'], ['F5', 'Neu laden'], ['Esc', 'Detail schließen'], ['G', 'Geist sagt was'], ['?', 'Diese Hilfe']].map(([k, v]) => kv(k, v)).join('') + '<div class="muted small" style="margin-top:8px">Im Inventar: ziehen = verschieben, Shift beim Loslassen = auch ausrüsten.</div></div>';
+        el.addEventListener('click', () => el.remove());
+        document.body.appendChild(el);
+    }
 
     /* ---------- Saison ---------- */
     PAGES.season = async () => {
@@ -416,6 +525,7 @@
             + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Anmeldung</div>' + (s.loggedIn ? '<p>Angemeldet' + (S.me ? ' als <b>' + esc(S.me.bungieName || S.me.displayName) + '</b>' : '') + '.</p><div class="row"><button class="btn ghost" data-act="logout">Abmelden</button>' + (S.me && S.me.memberships.length > 1 ? '<select data-act="membership">' + S.me.memberships.map(m => '<option value="' + esc(m.membershipId) + '"' + (m.membershipId === S.me.membershipId ? ' selected' : '') + '>' + esc(m.name) + ' (' + ({ 1: 'Xbox', 2: 'PlayStation', 3: 'Steam', 5: 'Stadia', 6: 'Epic' }[m.membershipType] || m.membershipType) + ')</option>').join('') + '</select>' : '') + '</div>' : '<button class="btn" data-act="login"' + (s.hasApiKey ? '' : ' disabled') + '>Mit Bungie anmelden</button>') + '</div>'
             + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Allgemein</div>'
             + '<label class="field">Sprache der Spieldaten (Namen von Waffen, Aktivitäten …)</label><select id="st-lang">' + [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pl', 'Polski'], ['pt-br', 'Português'], ['ru', 'Русский'], ['ja', '日本語'], ['ko', '한국어']].map(([k, n]) => '<option value="' + k + '"' + (s.lang === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+            + '<label class="field">Farbschema</label><select id="st-theme">' + THEMES.map(([k, n]) => '<option value="' + k + '"' + (s.theme === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
             + '<label class="field">Benachrichtigungen</label><label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset</label>'
             + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save2">Speichern</button></div></div>'
             + '<p class="muted small" style="margin-top:14px">D2 Nexus ' + esc(s.version) + ' · GhostNode · nicht mit Bungie verbunden oder von Bungie unterstützt. Destiny ist eine Marke von Bungie, Inc.</p></div>');
@@ -454,6 +564,24 @@
                 case 'glo-snap': if (!confirm('Aktuelle Ausrüstung in diesen Spiel-Loadout-Platz speichern?')) return; await action('Gespeichert.', () => api('gameLoadoutSnapshot', el.dataset.c, Number(el.dataset.i), {}), false); return go('loadouts');
                 case 'glo-clear': if (!confirm('Diesen Spiel-Loadout-Platz leeren?')) return; await action('Geleert.', () => api('gameLoadoutClear', el.dataset.c, Number(el.dataset.i)), false); return go('loadouts');
                 case 'opt-run': return runOpt();
+                case 'dice': {
+                    const r = await action('', () => api('randomLoadout', el.dataset.c, { armor: $('#dice-armor') ? $('#dice-armor').checked : true }));
+                    if (r) { $('#dice-res').innerHTML = '<div class="items" style="margin-top:10px">' + r.items.map(i => '<div class="it ' + (i.exotic ? 't6' : 't5') + '" title="' + esc(i.name) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')"></div>').join('') + '</div><div class="muted small">' + (r.results.some(x => !x.ok) ? 'Manches ließ sich nicht ausrüsten (z. B. im Einsatz).' : 'Viel Glück da draußen!') + '</div>'; toast('🎲 Gewürfelt!'); }
+                    return;
+                }
+                case 'cmp': { const i = S.inv.items.find(x => x.id === el.dataset.id); if (S.compare && S.compare.id !== i.id) return openItem(i.id); S.compare = i; toast('„' + i.name + '“ gemerkt – jetzt einen anderen Gegenstand öffnen.'); return openItem(i.id); }
+                case 'cmp-clear': S.compare = null; return renderInventory();
+                case 'csv': {
+                    const csv = await api('exportCsv');
+                    const a2 = document.createElement('a'); a2.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a2.download = 'd2-nexus-inventar-' + new Date().toISOString().slice(0, 10) + '.csv'; a2.click();
+                    setTimeout(() => URL.revokeObjectURL(a2.href), 5000); return toast('CSV erstellt.');
+                }
+                case 'help': return help();
+                case 'ghost': return ghostSay(true);
+                case 'ck-add': { const t = $('#ck-new').value.trim(); if (!t) return; const c = await api('checklist'); await api('saveChecklist', { items: [...c.items, { id: '', text: t }] }); return PAGES.checklist(); }
+                case 'ck-del': { e.preventDefault(); const c = await api('checklist'); await api('saveChecklist', { items: c.items.filter(x => x.id !== el.dataset.id) }); return PAGES.checklist(); }
+                case 'card-char': S.cache.cardChar = el.dataset.c; return go('card');
+                case 'card-save': { const a2 = document.createElement('a'); a2.href = $('#cardc').toDataURL('image/png'); a2.download = 'hueter-karte.png'; a2.click(); return toast('Karte gespeichert.'); }
                 case 'opt-apply': {
                     const x = S.cache.optRes.results[el.dataset.k];
                     await action('Rüstung angelegt.', async () => {
@@ -476,13 +604,14 @@
                     S.settings = await api('settings'); toast('Gespeichert.'); return PAGES.settings();
                 }
                 case 'st-clearsec': await api('saveSettings', { clearSecret: true }); return PAGES.settings();
-                case 'st-save2': await api('saveSettings', { lang: $('#st-lang').value, notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked } }); S.inv = null; S.cache = {}; toast('Gespeichert.'); return PAGES.settings();
+                case 'st-save2': applyTheme($('#st-theme').value); await api('saveSettings', { theme: $('#st-theme').value, lang: $('#st-lang').value, notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked } }); S.inv = null; S.cache = {}; toast('Gespeichert.'); return PAGES.settings();
             }
         } catch (err) { toast(err.message, true); }
     });
     document.addEventListener('change', async e => {
         const el = e.target;
         try {
+            if (el.dataset.act === 'ck-toggle') { await api('saveChecklist', { toggle: el.dataset.id }); return PAGES.checklist(); }
             if (el.dataset.act === 'tag') { await api('setTag', el.dataset.id, el.value); S.tags = await api('tags'); if (S.page === 'inventory') renderInventory(); }
             if (el.dataset.act === 'note') { await api('setNote', el.dataset.id, el.value); S.tags = await api('tags'); toast('Notiz gespeichert.'); }
             if (el.dataset.act === 'membership') { S.me = await api('chooseMembership', el.value); S.inv = null; toast('Plattform gewechselt.'); renderNav(); }
@@ -490,6 +619,10 @@
     });
     document.addEventListener('keydown', e => {
         if (e.key === 'F5') { e.preventDefault(); $('#reload').click(); }
+        const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+        if (e.altKey && /^[1-9]$/.test(e.key)) { const n = NAV.flatMap(([, items]) => items)[Number(e.key) - 1]; if (n) { e.preventDefault(); go(n[0]); } }
+        if (!typing && e.key === '?') help();
+        if (!typing && (e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.altKey) ghostSay(true);
         if (e.key === 'Escape') { closeDetail(); if (S.page === 'inventory') renderInventory(); }
         if (e.key === 'Enter' && e.target.id === 'ps-q') playerSearch();
         if ((e.ctrlKey || e.metaKey) && e.key === 'f' && S.page === 'inventory') { e.preventDefault(); $('#search').focus(); }
@@ -515,6 +648,9 @@
     (async () => {
         try { S.settings = await api('settings'); } catch (e) { S.settings = { hasApiKey: false, loggedIn: false }; }
         $('#ver').textContent = 'v' + (S.settings.version || '');
+        applyTheme(S.settings.theme);
+        ghostSay(false); setInterval(() => ghostSay(true), 60000);
+        setInterval(() => document.querySelectorAll('[data-count]').forEach(el => { el.textContent = until(el.dataset.count); }), 30000);
         if (S.settings.loggedIn) api('me').then(m => { S.me = m; renderNav(); }).catch(() => {});
         go(S.settings.hasApiKey ? (S.settings.startPage || 'home') : 'settings');
     })();

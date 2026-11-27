@@ -138,3 +138,17 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: rg
 .coll .it { width: 56px; height: 56px; }
 .coll .it.missing { filter: grayscale(1); opacity: .35; }
 @media (max-width: 1100px) { #app { grid-template-columns: 200px 1fr auto; } #search { width: 220px; } }
+
+/* 0.2.0: Geist, große Zahlen, Farbschemata */
+.ghost-box { margin: 8px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .76rem; color: var(--muted); cursor: pointer; display: flex; gap: 8px; align-items: flex-start; background: rgba(255, 255, 255, .02); }
+.ghost-box:hover { border-color: var(--cyan); color: var(--text); }
+.ghost-ic { color: var(--cyan); animation: float 3s ease-in-out infinite; display: inline-block; }
+@keyframes float { 50% { transform: translateY(-3px) rotate(8deg); } }
+.big { font-size: 1.7rem; font-weight: 700; color: var(--gold); }
+:root[data-theme="solar"] { --cyan: #ff9b3d; --cyan-bg: rgba(255, 155, 61, .13); }
+:root[data-theme="arc"] { --cyan: #7ad7ff; --cyan-bg: rgba(122, 215, 255, .13); }
+:root[data-theme="void"] { --cyan: #b184ff; --cyan-bg: rgba(177, 132, 255, .14); }
+:root[data-theme="stasis"] { --cyan: #5f8bff; --cyan-bg: rgba(95, 139, 255, .14); }
+:root[data-theme="strand"] { --cyan: #4be38f; --cyan-bg: rgba(75, 227, 143, .13); }
+:root[data-theme="prism"] { --cyan: #ff7ad9; --cyan-bg: rgba(255, 122, 217, .13); }
+:root[data-theme] .btn { border-color: color-mix(in srgb, var(--cyan) 45%, transparent); }

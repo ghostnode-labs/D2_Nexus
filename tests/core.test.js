@@ -264,3 +264,55 @@ test('Manifest: Tabellen werden verkleinert und auf der Platte zwischengespeiche
     await app.manifest.table('DestinyInventoryItemLiteDefinition');
     assert.strictEqual(fetched, 0, 'zweites Mal aus dem Cache');
 });
+
+/* ---------- 0.2.0 ---------- */
+const { res: R, ok: OK } = require('./fixture');
+const agg = (h, clears, fastest) => ({ activityHash: h, values: { activityCompletions: { basic: { value: clears } }, activityKills: { basic: { value: 10 } }, activityDeaths: { basic: { value: 1 } }, activitySecondsPlayed: { basic: { value: 3600 } }, fastestCompletionMsForActivity: { basic: { value: fastest } } } });
+
+test('0.2: Raid-/Dungeon-Zähler fasst Schwierigkeiten und Charaktere zusammen', async () => {
+    const { app } = appWithMock([[/AggregateActivityStats/, u => R(OK({ activities: u.includes('/c1/') ? [agg(77, 5, 2000000), agg(78, 2, 1500000), agg(79, 3, 0), agg(80, 50, 0)] : [agg(77, 1, 0)] }))]]);
+    const r = await app.d2.completions();
+    assert.strictEqual(r.raids.length, 1, 'Meister zählt zum selben Raid');
+    assert.strictEqual(r.raids[0].clears, 8);
+    assert.strictEqual(r.raids[0].fastest, 1500000);
+    assert.strictEqual(r.totalDungeons, 3);
+    assert.ok(!r.raids.concat(r.dungeons).some(x => x.name === 'Strike'), 'Strikes zählen nicht');
+});
+
+test('0.2: Zufalls-Loadout rüstet höchstens ein Exotic aus', async () => {
+    const { app, posted } = appWithMock();
+    const r = await app.d2.randomLoadout('c1', { rnd: () => 0 });
+    assert.ok(r.items.length >= 2);
+    assert.ok(r.items.filter(i => i.exotic).length <= 1);
+    assert.ok(posted.some(p => p.path.includes('EquipItems')));
+});
+
+test('0.2: Wochen-Checkliste – Haken, eigene Punkte, Reset', () => {
+    const { app } = appWithMock();
+    let c = app.checklist();
+    assert.ok(c.items.length >= 5); assert.deepStrictEqual(c.done, []);
+    c = app.saveChecklist({ toggle: c.items[0].id });
+    assert.deepStrictEqual(c.done, [c.items[0].id]);
+    c = app.saveChecklist({ items: [...c.items, { id: '', text: '  Dungeon mit Clan  ' }, { id: '', text: '' }] });
+    assert.strictEqual(c.items[c.items.length - 1].text, 'Dungeon mit Clan');
+    // neue Woche: Haken weg
+    const real = app.d2.nextReset; app.d2.nextReset = () => '2099-01-06T17:00:00.000Z';
+    assert.deepStrictEqual(app.checklist().done, []);
+    app.d2.nextReset = real;
+});
+
+test('0.2: CSV-Export entschärft Formeln und Trennzeichen', async () => {
+    const { app } = appWithMock();
+    app.setNote('1001', '=HYPERLINK("x");böse');
+    const csv = await app.exportCsv();
+    assert.ok(csv.startsWith('﻿Name;'));
+    assert.ok(csv.includes('"\'=HYPERLINK(""x"");böse"'), 'Formel wird als Text markiert');
+    assert.ok(csv.includes('Gjallarhorn;'));
+});
+
+test('0.2: Bild-Proxy nur für bungie.net-Bildpfade', async () => {
+    const { app } = appWithMock([[/bungie\.net\/img\/a\.png/, () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer })]]);
+    assert.match(await app.imageData('/img/a.png'), /^data:image\/png;base64,iVBORw==$/);
+    await assert.rejects(app.imageData('https://evil.example/x.png'), /Ungültiger Bildpfad/);
+    await assert.rejects(app.imageData('/../../etc/passwd'), /Ungültiger Bildpfad/);
+});

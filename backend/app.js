@@ -138,6 +138,50 @@ class D2NexusApp {
         this.store.set('notes', n); return { ok: true };
     }
 
+    /* ---------- Wochen-Checkliste (leert sich beim Reset) ---------- */
+    checklist() {
+        const c = this.store.get('checklist', null) || { items: [
+            { id: 'a1', text: 'Raid der Woche' }, { id: 'a2', text: 'Dungeon der Woche' }, { id: 'a3', text: 'Dämmerung (Nightfall)' },
+            { id: 'a4', text: 'Schmelztiegel-Belohnung' }, { id: 'a5', text: 'Xûr besuchen' }, { id: 'a6', text: 'Saison-Herausforderungen' }], done: {} };
+        const week = this.d2.nextReset();
+        return { items: c.items, done: c.done[week] || [], week };
+    }
+    saveChecklist({ items, toggle } = {}) {
+        const c = this.store.get('checklist', null) || { items: this.checklist().items, done: {} };
+        if (Array.isArray(items)) c.items = items.slice(0, 40).map((x, i) => ({ id: /^[a-z0-9]{1,12}$/.test(x.id) ? x.id : 'c' + Date.now().toString(36) + i, text: String(x.text || '').trim().slice(0, 80) })).filter(x => x.text);
+        if (toggle) {
+            const week = this.d2.nextReset();
+            const d = new Set(c.done[week] || []);
+            if (d.has(toggle)) d.delete(toggle); else d.add(toggle);
+            c.done = { [week]: [...d] };   // alte Wochen fallen weg
+        }
+        this.store.set('checklist', c);
+        return this.checklist();
+    }
+
+    /* ---------- Inventar als CSV ---------- */
+    async exportCsv() {
+        const inv = await this.d2.inventory();
+        const chars = (await this.d2.characters()).characters;
+        const owner = o => o === 'vault' ? 'Tresor' : (chars.find(c => c.id === o) || {}).className || o;
+        const q = v => { const s = String(v === undefined || v === null ? '' : v); return /[";\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : s; };
+        const head = ['Name', 'Typ', 'Seltenheit', 'Licht', 'Ort', 'Ausgerüstet', 'Gesperrt', 'Meisterwerk', 'Werte-Summe', 'Tag', 'Notiz', 'Perks', 'ID'];
+        const tags = this.store.get('tags', {}), notes = this.store.get('notes', {});
+        const rows = inv.items.filter(i => i.id).map(i => [i.name, i.type, i.tierName, i.power || '', owner(i.owner), i.equipped ? 'ja' : '', i.locked ? 'ja' : '', i.masterwork ? 'ja' : '', i.total === undefined ? '' : i.total, tags[i.id] || '', notes[i.id] || '', (i.perks || []).map(p => p.name).join(', '), i.id]);
+        return '\ufeff' + [head, ...rows].map(r => r.map(q).join(';')).join('\r\n');
+    }
+
+    /** Bild von bungie.net als data:-URL (für die Hüter-Karte – Canvas darf fremde Bilder sonst nicht exportieren) */
+    async imageData(p) {
+        if (!/^\/[\w\-./%]+\.(png|jpe?g|webp)$/i.test(String(p || ''))) throw new BungieError('Ungültiger Bildpfad.', 'bad');
+        const r = await (this.bungie.fetch)('https://www.bungie.net' + p, {});
+        if (!r.ok) throw new BungieError('Bild nicht geladen.', 'http');
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 4 * 1024 * 1024) throw new BungieError('Bild zu groß.', 'bad');
+        const type = /\.png$/i.test(p) ? 'image/png' : /\.webp$/i.test(p) ? 'image/webp' : 'image/jpeg';
+        return 'data:' + type + ';base64,' + buf.toString('base64');
+    }
+
     /* ---------- Optimierer ---------- */
     async optimize(o = {}) {
         const inv = await this.d2.inventory();
@@ -226,7 +270,13 @@ const METHODS = Object.assign(Object.create(null), {
     stats: a => a.d2.stats(),
     season: a => a.d2.season(),
     news: (a, p) => a.d2.news(p),
-    alerts: a => a.d2.alerts()
+    alerts: a => a.d2.alerts(),
+    completions: a => a.d2.completions(),
+    randomLoadout: (a, cid, o) => a.d2.randomLoadout(String(cid), { armor: !(o && o.armor === false) }),
+    checklist: a => a.checklist(),
+    saveChecklist: (a, o) => a.saveChecklist(o || {}),
+    exportCsv: a => a.exportCsv(),
+    imageData: (a, p) => a.imageData(p)
 });
 
 async function call(app, name, args = []) {

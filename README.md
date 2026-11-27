@@ -6,6 +6,28 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.2.0
+
+- **Raids & dungeons**: clear counter across all characters, with:
+  - difficulties merged
+  - clears per class
+  - fastest clear, total time, kills and deaths
+  - a small raid rank
+- **Guardian card**: a 1200×630 PNG to share, with light, guardian rank, play time, triumph score, titles, raids and dungeons.
+- **Random loadout** 🎲: rolls weapons (and optionally armor) from your whole collection, with at most one exotic, and equips them.
+- **Weekly checklist**: editable, clears itself at the weekly reset, and throws confetti when everything is done.
+- **Compare items**: mark one item, open another, and see light and stats side by side with differences.
+- **CSV export** of the inventory, safe against spreadsheet formula injection.
+- **Daily and weekly reset countdowns** on the start page.
+- **Themes**: Nexus, Solar, Arc, Void, Stasis, Strand, Prismatic.
+- **Ghost quips** in the sidebar: click it or press `G` for the next one.
+- **Keyboard shortcuts**:
+  - `Alt+1…9` jumps to a page
+  - `?` opens the help
+  - `Ctrl+F` searches
+  - `F5` reloads
+  - `Esc` closes the detail panel
+
 ### New in 0.1.1
 
 - The left menu and the detail panel stay in place; only the content area scrolls.

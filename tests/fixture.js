@@ -25,7 +25,7 @@ const MANIFEST = {
     DestinyInventoryBucketDefinition: { [B.kinetic]: { displayProperties: { name: 'Kinetisch' } } },
     DestinyDamageTypeDefinition: {},
     DestinyMilestoneDefinition: { 55: { displayProperties: { name: 'Raid der Woche' }, milestoneType: 3 } },
-    DestinyActivityDefinition: { 77: { displayProperties: { name: 'Gläserne Kammer' }, pgcrImage: '/vog.jpg' } },
+    DestinyActivityDefinition: { 77: { displayProperties: { name: 'Gläserne Kammer' }, pgcrImage: '/vog.jpg', directActivityModeType: 4 }, 78: { displayProperties: { name: 'Gläserne Kammer: Meister' }, directActivityModeType: 4 }, 79: { displayProperties: { name: 'Grube der Ketzerei' }, directActivityModeType: 82 }, 80: { displayProperties: { name: 'Strike' }, directActivityModeType: 3 } },
     DestinyVendorDefinition: { 2190858386: { displayProperties: { name: 'Xûr', subtitle: 'Agent der Neun' } } },
     DestinyRecordDefinition: {}
 };
