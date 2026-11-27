@@ -6,6 +6,28 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.10.0
+
+- **Settings use the full width** – two columns on wide windows.
+- **Exotics per class** – every exotic armor piece per class and every exotic weapon by slot: owned, in collections, or still missing.
+- **Collection gaps** – everything you are missing, grouped by source (raid, Xûr, Nightfall …), with search and filters.
+- **Almost there & ready to claim** – triumphs close to completion (adjustable threshold) with their objectives, plus triumphs whose rewards only need to be claimed.
+- **Compare page** – up to four weapons side by side (your own rolls or from the item database), best value per stat highlighted; “Compare” button in the item popup and the detail panel.
+- **Perk search** – find which of your weapons rolled a perk, including unselected options.
+- **Vault statistics** – vault usage (x/700) and breakdown by rarity, weapon type, element, class, slot and most frequent duplicates.
+- **Weak rolls** – the vault cleanup lists weapons that have wish-list recommendations but whose roll matches none of them; tag them all for dismantling at once.
+- **Loadout protection & check** – items used in your loadouts are never suggested for dismantling; loadouts show missing and vaulted items.
+- **Share loadouts** – copy a loadout code and import codes from friends (missing exact items are replaced by your strongest copy of the same item).
+- **Tags & notes overview** – all tagged and annotated items in one list, editable, with one-click cleanup of entries for items that no longer exist.
+- **Bounties & quests** – per character with objectives, progress, expiry and “ready to turn in”.
+- **Reputation ranks** – rank, progress and resets for every vendor reputation.
+- **Highest power** – strongest item per slot and character, achievable base power, weakest slot highlighted.
+- **Activity insights** – last 50/100/250 activities: totals, completion rate, by mode, most played, by weekday, this week vs. last week – with CSV export.
+- **Weapon usage** – kills and precision share per weapon across all characters.
+- **Vendor markers** – vendor and Xûr offers are marked “new” (missing from your collections) or “owned”.
+- **Postmaster warning** – the overview warns when a postmaster has 15 or more items; optional desktop notification.
+- **Quick jump** – Ctrl + K opens a page search, “/” focuses the inventory search; optional daily reset notification.
+
 ### New in 0.9.1
 
 - Fix: the inventory could stop loading with “nameOf(...).toLowerCase is not a function” when an item carried a perk without a name in the Bungie manifest. Such perks are now simply skipped when checking god rolls.
