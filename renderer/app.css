@@ -4,10 +4,11 @@
   --ok: #4ade80; --warn: #f5b041; --bad: #f87171; --radius: 8px;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
 a { color: var(--cyan); }
 button { font: inherit; }
-#app { display: grid; grid-template-columns: 236px 1fr auto; height: 100vh; }
+#app { display: grid; grid-template-columns: 236px 1fr auto; grid-template-rows: 100vh; height: 100vh; overflow: hidden; }
+/* nur der Inhalt scrollt – Menü links und Detail rechts bleiben stehen */
 #side { background: var(--bg2); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow: auto; }
 .brand { padding: 18px 18px 10px; letter-spacing: .14em; font-weight: 800; font-size: 1.2rem; }
 .brand span { color: var(--text); } .brand b { color: var(--cyan); margin-left: 4px; }
@@ -23,13 +24,13 @@ button { font: inherit; }
 .nav-i.on { background: var(--cyan-bg); border-left-color: var(--cyan); color: #fff; }
 .nav-i .ic { width: 18px; text-align: center; }
 .side-foot { padding: 10px 16px; color: var(--muted); font-size: .72rem; border-top: 1px solid var(--line); }
-main { display: flex; flex-direction: column; min-width: 0; }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; overflow: hidden; }
 #top { display: flex; justify-content: space-between; align-items: center; padding: 14px 22px; border-bottom: 1px solid var(--line); gap: 16px; }
 .crumb { font-size: .68rem; letter-spacing: .22em; color: var(--cyan); }
 #top h1 { margin: 2px 0 0; font-size: 1.45rem; letter-spacing: .04em; }
 .top-right { display: flex; gap: 8px; }
 #search { width: 340px; }
-#view { flex: 1; overflow: auto; padding: 18px 22px 40px; }
+#view { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 40px; }
 input, select, textarea { background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font: inherit; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); }
 .btn { background: var(--cyan-bg); color: var(--cyan); border: 1px solid rgba(56, 213, 230, .45); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; font-size: .82rem; }

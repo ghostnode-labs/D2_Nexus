@@ -6,6 +6,10 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.1.1
+
+- The left menu and the detail panel stay in place; only the content area scrolls.
+
 ### New in 0.1.0 (first release)
 
 - **Sign in with Bungie** (OAuth)
