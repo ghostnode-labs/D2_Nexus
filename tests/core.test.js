@@ -499,10 +499,12 @@ test('0.6: Admin-Aktionen gehen nur über die freigegebenen Wege an den Server',
     assert.match(seen[2].u, /chan=news/);
 });
 
-test('0.6: Plugins ein- und ausschalten', async () => {
+test('0.7: Plugin-IPC – alte Methoden weg, neue erreichbar', async () => {
     const { app } = appWithMock();
-    assert.deepStrictEqual((await call(app, 'plugins')).data, { off: [] });
-    assert.deepStrictEqual((await call(app, 'setPlugin', ['admin', false])).data, { off: ['admin'] });
-    assert.deepStrictEqual((await call(app, 'setPlugin', ['admin', true])).data, { off: [] });
-    assert.strictEqual((await call(app, 'setPlugin', ['../x', true])).ok, false);
+    assert.strictEqual((await call(app, 'setPlugin', ['admin', false])).ok, false);
+    const l = (await call(app, 'plug', ['list'])).data;
+    assert.deepStrictEqual(l.items, []);
+    assert.ok(l.bundled.includes('ghostnode-admin'));
+    assert.strictEqual((await call(app, 'gnStatus')).data.connected, false);
+    assert.strictEqual((await call(app, 'plug', ['remove', { id: '../x' }])).ok, false);
 });

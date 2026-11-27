@@ -1,8 +1,8 @@
 {
   "name": "d2-nexus",
   "productName": "D2 Nexus",
-  "version": "0.6.0",
-  "description": "D2 Nexus \u2013 Destiny-2-Begleiter von GhostNode: Inventar, Loadouts, R\u00fcstungs-Optimierer, Woche, Triumphe, Sammlungen, H\u00e4ndler, Clan und Statistik.",
+  "version": "0.7.0",
+  "description": "D2 Nexus – Destiny-2-Begleiter von GhostNode: Inventar, Loadouts, Rüstungs-Optimierer, Woche, Triumphe, Sammlungen, Händler, Clan und Statistik.",
   "main": "main.js",
   "author": "GHOST NODE",
   "license": "UNLICENSED",
@@ -26,7 +26,8 @@
       "preload.js",
       "backend/**",
       "renderer/**",
-      "package.json"
+      "package.json",
+      "plugins/*.nxp"
     ],
     "directories": {
       "output": "dist",

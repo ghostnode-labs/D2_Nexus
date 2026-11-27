@@ -27,7 +27,7 @@
         ['Welt', [['vendors', '🛒', 'Händler'], ['xur', '👁', 'Xûr']]],
         ['Gemeinschaft', [['clan', '🛡', 'Clan'], ['friends', '👥', 'Freunde'], ['search', '🔎', 'Spielersuche']]],
         ['Statistik', [['activities', '📜', 'Aktivitäten'], ['stats', '📊', 'Statistik']]],
-        ['Mehr', [['card', '🪪', 'Hüter-Karte'], ['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
+        ['Mehr', [['plugins', '🧩', 'Plugins & Marktplatz'], ['card', '🪪', 'Hüter-Karte'], ['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
     ];
     const NEED_LOGIN = new Set(['inventory', 'loadouts', 'optimizer', 'vaultclean', 'season', 'triumphs', 'collections', 'vendors', 'clan', 'friends', 'activities', 'stats', 'raids', 'card']);
 
@@ -80,7 +80,7 @@
         season: 'Saison-Rang und Fortschritt', triumphs: 'Triumph-Punkte, Siegel und Titel', collections: 'Was du schon gesammelt hast',
         vendors: 'Alle Händler mit Angeboten und Preisen', xur: 'Was Xûr diese Woche verkauft', clan: 'Clan-Mitglieder und wer gerade online ist',
         friends: 'Deine Bungie-Freunde', search: 'Andere Hüter per Bungie-Name finden', activities: 'Verlauf mit Spielberichten',
-        stats: 'Lebenslange PvE/PvP-Statistik', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
+        stats: 'Lebenslange PvE/PvP-Statistik', plugins: 'Erweiterungen installieren – gemeinsamer Marktplatz mit VRC Nexus', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
     };
     const titleOf = p => { for (const [sec, items] of NAV) for (const [k, , n] of items) if (k === p) return [sec, n]; return ['', p]; };
     async function go(p) {
@@ -678,7 +678,7 @@
     };
 
     /* ---------- Einstellungen (Tabs wie bei VRC Nexus) ---------- */
-    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['plugins', '🧩 Plugins'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
+    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['gn', '◈ GhostNode-Konto'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
     PAGES.settings = async (first) => {
         const s = S.settings = await api('settings');
         renderNav();
@@ -722,9 +722,12 @@
                 + '<label class="field">Inventar automatisch neu laden</label><select id="sy-refresh">' + [[0, 'aus'], [1, 'jede Minute'], [2, 'alle 2 Minuten'], [5, 'alle 5 Minuten'], [10, 'alle 10 Minuten']].map(([v, n]) => '<option value="' + v + '"' + (s.system.refresh === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
                 + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-general">Speichern</button></div></div>'
                 + '<div class="panel" style="margin-top:14px" id="gr-panel"><div class="ptitle">// ⭐ God-Rolls & gute Rolls</div><div class="muted small">Lade …</div></div>';
-        } else if (tab === 'plugins') {
-            out += '<div class="panel"><div class="ptitle">// Plugins</div>' + ([...PLUGINS.values()].map(p => '<div class="li"><span style="font-size:1.4rem">' + esc((p.nav && p.nav[0] && p.nav[0][1]) || '🧩') + '</span><div class="grow"><div class="n">' + esc(p.name) + (p.active ? ' <span class="ok small">● aktiv</span>' : p.off ? ' <span class="muted small">aus</span>' : ' <span class="muted small">nicht verfügbar</span>') + '</div><div class="muted small">' + esc(p.desc || '') + '</div></div><label class="small"><input type="checkbox" data-act="plugin-toggle" data-id="' + esc(p.id) + '"' + (p.off ? '' : ' checked') + '> an</label></div>').join('') || '<div class="muted">Keine Plugins.</div>')
-                + '<p class="muted small" style="margin-top:10px">Plugins erweitern D2 Nexus um eigene Seiten. „nicht verfügbar“ heißt: eingeschaltet, aber für dein Konto nicht freigegeben (z. B. Admin-Panel).</p></div>';
+        } else if (tab === 'gn') {
+            const g = await api('gnStatus').catch(() => ({ connected: false }));
+            out += '<div class="panel" style="max-width:720px"><div class="ptitle">// GhostNode-Konto</div>'
+                + (g.connected ? '<p>✔ Verbunden als <b>' + esc(g.user ? g.user.name : '?') + '</b>' + (g.admin ? ' <span class="tag on">Admin</span>' : '') + '</p><div class="row"><button class="btn ghost" data-act="gn-refresh">⟳ Rechte neu prüfen</button><button class="btn bad" data-act="gn-logout">Abmelden</button></div>'
+                    : '<p>Melde dich mit deinem Konto von <b>ghostnode-labs.dev</b> an – im Browser, mit dem normalen Login (inkl. Zwei-Faktor). Die Anmeldung bleibt verschlüsselt gespeichert, bis du dich abmeldest.</p><button class="btn gold" data-act="gn-login">◈ Mit GhostNode anmelden</button>')
+                + '<p class="muted small" style="margin-top:12px">Wofür? Plugins mit dem Recht „GhostNode-Konto“ (z. B. das Admin-Panel) nutzen diese Anmeldung – in D2 Nexus und VRC Nexus gleich. Admin-Rechte prüft die Website bei jeder Anfrage selbst. Widerrufen geht auch auf der Website unter „API-Schlüssel“.</p></div>';
         } else if (tab === 'notify') {
             out += '<div class="panel"><div class="ptitle">// Benachrichtigungen</div>'
                 + '<label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da (freitags)</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset (dienstags)</label><br><label><input type="checkbox" id="st-n-friends"' + (s.notify.friends ? ' checked' : '') + '> Freunde / Clan kommen online</label>'
@@ -802,8 +805,22 @@
                 case 'glo-snap': if (!confirm('Aktuelle Ausrüstung in diesen Spiel-Loadout-Platz speichern?')) return; await action('Gespeichert.', () => api('gameLoadoutSnapshot', el.dataset.c, Number(el.dataset.i), {}), false); return go('loadouts');
                 case 'glo-clear': if (!confirm('Diesen Spiel-Loadout-Platz leeren?')) return; await action('Geleert.', () => api('gameLoadoutClear', el.dataset.c, Number(el.dataset.i)), false); return go('loadouts');
                 case 'opt-run': return runOpt();
-                case 'plugin': { const pl = PLUGINS.get(el.dataset.plugin); if (pl && pl.active && pl.actions && typeof pl.actions[el.dataset.a] === 'function') return pl.actions[el.dataset.a](el, ctx()); return; }
-                case 'plugin-toggle': { const pl = PLUGINS.get(el.dataset.id); if (!pl) return; const on = !!el.checked; await api('setPlugin', pl.id, on); pl.off = !on; let ok = on; if (ok && pl.enabled) { try { ok = !!(await pl.enabled(ctx())); } catch (e) { ok = false; } } setPluginActive(pl, ok); renderNav(); toast(pl.name + (on ? (ok ? ' aktiviert.' : ' aktiviert – für dein Konto nicht verfügbar.') : ' deaktiviert.')); return; }
+                case 'pl-tab': PLUG.tab = el.dataset.t; return PAGES.plugins();
+                case 'pl-bundled': { const r = await api('plug', 'inspect', { bundled: el.dataset.id }); return installDialog(r); }
+                case 'pl-mget': { el.disabled = true; try { installDialog(await api('marketGet', el.dataset.id)); } finally { el.disabled = false; } return; }
+                case 'pl-mreload': PLUG.q = ($('#pl-q') || {}).value || ''; return renderMarket(true);
+                case 'pl-tag': PLUG.tag = PLUG.tag === el.dataset.t ? '' : el.dataset.t; return renderMarket(false);
+                case 'pl-install': { const r = await api('plug', 'install', { token: el.dataset.t }); toast(r.msg); await loadPlugins(); return PAGES.plugins(); }
+                case 'pl-cancel': { const d = document.getElementById('pl-dlg'); if (d) d.innerHTML = ''; return; }
+                case 'pl-toggle': await api('plug', 'toggle', { id: el.dataset.id, on: el.checked }); await loadPlugins(); return;
+                case 'pl-perm': await api('plug', 'perm', { id: el.dataset.id, perm: el.dataset.perm, on: el.checked }); toast(el.checked ? 'Recht erteilt.' : 'Recht entzogen.'); return;
+                case 'pl-restart': await api('plug', 'restart', { id: el.dataset.id }); toast('Neu gestartet.'); return PAGES.plugins();
+                case 'pl-remove': if (!confirm('Plugin entfernen? Seine Daten werden gelöscht.')) return; await api('plug', 'remove', { id: el.dataset.id }); await loadPlugins(); return PAGES.plugins();
+                case 'pl-log': { const r = await api('plug', 'log', { id: el.dataset.id }); const d = document.getElementById('pl-log-' + el.dataset.id); if (d) d.innerHTML = '<pre class="small" style="white-space:pre-wrap;max-height:200px;overflow:auto">' + esc(r.logs.map(l => new Date(l.at).toLocaleTimeString('de-DE') + ' ' + l.level + ' ' + l.text).join('\n') || '(leer)') + '</pre>'; return; }
+                case 'pl-ui': { await api('plug', 'ui', { id: el.dataset.p, el: el.dataset.el, type: 'click', values: plValues() }); return refreshPluginPage(true); }
+                case 'gn-login': { el.disabled = true; toast('Browser geöffnet – dort anmelden …'); try { const g = await api('gnLogin'); toast('◈ Angemeldet als ' + (g.user ? g.user.name : '')); } catch (err) { toast(err.message, true); } return PAGES.settings(); }
+                case 'gn-logout': await api('gnLogout'); toast('Abgemeldet.'); return PAGES.settings();
+                case 'gn-refresh': await api('gnRefresh'); toast('Rechte geprüft.'); return PAGES.settings();
                 case 'soc-tab': SOC.tab = el.dataset.t; renderSocial(); if (SOC.tab === 'chat') { await loadChans(); } else if (!SOC.people) loadPeople(); return;
                 case 'soc-hide': return setSocialHidden(true);
                 case 'soc-show': return setSocialHidden(false);
@@ -886,6 +903,13 @@
         const el = e.target;
         try {
             if (el.dataset.act === 'soc-q') { SOC.q = el.value; return renderSocialKeep(); }
+            if (el.dataset.act === 'pl-change') { await api('plug', 'ui', { id: el.dataset.p, el: el.dataset.k, type: 'change', values: plValues() }); return refreshPluginPage(true); }
+            if (el.id === 'pl-file' && el.files && el.files[0]) {
+                const f = el.files[0]; if (f.size > 6 * 1024 * 1024) return toast('Paket zu groß (max. 6 MB).', true);
+                const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(f); });
+                return installDialog(await api('plug', 'inspect', { data: b64 }));
+            }
+            if (el.id === 'pl-q') { PLUG.q = el.value; return renderMarket(false); }
             if (el.dataset.act === 'ck-toggle') { await api('saveChecklist', { toggle: el.dataset.id }); return PAGES.checklist(); }
             if (el.dataset.act === 'tag') { await api('setTag', el.dataset.id, el.value); S.tags = await api('tags'); if (S.page === 'inventory') renderInventory(); }
             if (el.dataset.act === 'note') { await api('setNote', el.dataset.id, el.value); S.tags = await api('tags'); toast('Notiz gespeichert.'); }
@@ -921,35 +945,111 @@
         action('Verschoben.', () => api('move', id, d.dataset.drop, e.shiftKey));
     });
 
-    /* ---------- Plugins ----------
-     * Ein Plugin liegt in renderer/plugins/<id>.js und meldet sich mit D2.register({ id, name, desc, nav: [[seite, icon, titel, tipp]],
-     * section, enabled(ctx) → bool, pages: { seite: ctx => … }, actions: { name: (el, ctx) => … } }) an.
-     * Klicks im Plugin: data-act="plugin" data-plugin="<id>" data-a="<aktion>". */
-    const PLUGIN_FILES = ['admin'];
-    const PLUGINS = new Map();
-    const ctx = () => ({ api, view, toast, esc, img, dt, ago, num, kv, go, loading, state: S, social: SOC, refresh: () => go(S.page) });
-    window.D2 = { register: p => { if (p && /^[a-z0-9-]{1,30}$/.test(p.id)) PLUGINS.set(p.id, { ...p, active: false }); } };
+    /* ---------- Plugins (.nxp – gleiches Format wie VRC Nexus) ----------
+     * Installierte Plugins mit Oberfläche bekommen einen Menüeintrag „Plugins → <Name>“; die App zeichnet ihre Bausteine selbst. */
+    const PLUG = { items: [], tab: 'installed', market: null, marketErr: '', game: 'd2', q: '', tag: '', dlg: null, open: '', uiJson: '', poll: null };
     async function loadPlugins() {
-        let off = [];
-        try { off = (await api('plugins')).off; } catch (e) { /* egal */ }
-        await Promise.all(PLUGIN_FILES.filter(f => ![...PLUGINS.keys()].includes(f)).map(f => new Promise(res => { const sc = document.createElement('script'); sc.src = 'plugins/' + f + '.js'; sc.onload = res; sc.onerror = res; document.body.appendChild(sc); })));
-        for (const p of PLUGINS.values()) {
-            p.off = off.includes(p.id);
-            let ok = !p.off;
-            if (ok && p.enabled) { try { ok = !!(await p.enabled(ctx())); } catch (e) { ok = false; } }
-            setPluginActive(p, ok);
-        }
+        try { PLUG.items = (await api('plug', 'list')).items; } catch (e) { PLUG.items = []; }
+        syncPluginNav();
+    }
+    function syncPluginNav() {
+        let group = NAV.find(([sec]) => sec === 'Plugins');
+        const entries = PLUG.items.filter(p => p.enabled).map(p => ['plug:' + p.id, p.icon || '🧩', p.name]);
+        if (!entries.length) { if (group) NAV.splice(NAV.indexOf(group), 1); renderNav(); return; }
+        if (!group) { group = ['Plugins', []]; NAV.splice(NAV.length - 1, 0, group); }
+        group[1] = entries;
+        for (const p of PLUG.items) { NAV_TIPS['plug:' + p.id] = p.description; PAGES['plug:' + p.id] = () => pluginPage(p.id); }
         renderNav();
     }
-    function setPluginActive(p, on) {
-        const sec = p.section || 'Plugins';
-        let group = NAV.find(([s]) => s === sec);
-        if (on && !p.active) {
-            if (!group) { group = [sec, []]; NAV.splice(NAV.length - 1, 0, group); }
-            for (const [k, ic, n, tip] of p.nav || []) { group[1].push([k, ic, n]); if (tip) NAV_TIPS[k] = tip; PAGES[k] = () => p.pages[k](ctx()); if (p.login !== false) NEED_LOGIN.add(k); }
+    /** Bausteine eines Plugins zeichnen (alles escaped, kein fremdes HTML) */
+    function blocksHtml(id, ui) {
+        return ui.map(x => {
+            const lbl = x.label ? '<label class="field">' + esc(x.label) + '</label>' : '';
+            switch (x.type) {
+                case 'heading': return '<div class="ptitle" style="margin-top:14px">// ' + esc(x.text || x.label || '') + '</div>';
+                case 'text': return '<div style="white-space:pre-wrap;margin:6px 0">' + esc(x.text || '') + '</div>';
+                case 'divider': return '<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">';
+                case 'stat': return '<div class="kv"><span>' + esc(x.label || '') + '</span><b>' + esc(x.value === undefined ? x.text || '' : x.value) + '</b></div>';
+                case 'list': return lbl + '<div class="list">' + (x.items || []).map(i => '<div class="li small">' + esc(i) + '</div>').join('') + '</div>';
+                case 'button': return '<button class="btn ' + (x.style === 'gold' ? 'gold' : x.style === 'danger' ? 'bad' : '') + '" style="margin:4px 4px 4px 0" data-act="pl-ui" data-p="' + esc(id) + '" data-el="' + esc(x.id || '') + '">' + esc(x.label || x.text || 'OK') + '</button>';
+                case 'input': return lbl + (x.multiline ? '<textarea class="pl-in" data-k="' + esc(x.id || '') + '" rows="3" style="width:100%" placeholder="' + esc(x.placeholder || '') + '">' + esc(x.secret ? '' : x.value || '') + '</textarea>'
+                    : '<input class="pl-in" data-k="' + esc(x.id || '') + '" type="' + (x.secret ? 'password' : 'text') + '" style="width:100%" placeholder="' + esc(x.placeholder || '') + '" value="' + esc(x.secret ? '' : x.value || '') + '">');
+                case 'toggle': return '<label style="display:block;margin:6px 0"><input type="checkbox" class="pl-in" data-k="' + esc(x.id || '') + '" data-act="pl-change" data-p="' + esc(id) + '"' + (x.value ? ' checked' : '') + '> ' + esc(x.label || '') + '</label>';
+                case 'select': return lbl + '<select class="pl-in" data-k="' + esc(x.id || '') + '" data-act="pl-change" data-p="' + esc(id) + '">' + (x.options || []).map(([v, n]) => '<option value="' + esc(v) + '"' + (String(x.value) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
+                default: return '';
+            }
+        }).join('');
+    }
+    function plValues() { const v = {}; document.querySelectorAll('.pl-in').forEach(el => { v[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; }); return v; }
+    async function pluginPage(id) {
+        PLUG.open = id; PLUG.uiJson = '';
+        await refreshPluginPage(true);
+        clearInterval(PLUG.poll);
+        PLUG.poll = setInterval(() => { if (S.page !== 'plug:' + id) { clearInterval(PLUG.poll); return; } refreshPluginPage(false); }, 1500);
+    }
+    async function refreshPluginPage(force) {
+        const id = PLUG.open;
+        let p;
+        try { PLUG.items = (await api('plug', 'list')).items; p = PLUG.items.find(x => x.id === id); } catch (e) { return; }
+        if (!p) return view('<div class="panel empty">Plugin nicht gefunden.</div>');
+        const j = JSON.stringify([p.status, p.error, p.ui]);
+        if (!force && j === PLUG.uiJson) return;
+        const a = document.activeElement;
+        if (!force && a && a.classList && a.classList.contains('pl-in') && a.type !== 'checkbox') return;   // nicht beim Tippen neu zeichnen
+        PLUG.uiJson = j;
+        view('<div class="panel" style="max-width:900px">' + (p.status !== 'running' ? '<div class="' + (p.error ? 'bad' : 'muted') + ' small" style="margin-bottom:8px">' + esc(p.error || ({ starting: 'startet …', stopped: 'gestoppt' }[p.status] || p.status)) + '</div>' : '')
+            + (p.ui.length ? blocksHtml(id, p.ui) : '<div class="muted">Dieses Plugin zeigt keine Oberfläche.</div>') + '</div>');
+    }
+
+    /* Verwaltung: installiert · Marktplatz · aus Datei */
+    PAGES.plugins = async () => {
+        await loadPlugins();
+        const tabs = [['installed', '📦 Installiert (' + PLUG.items.length + ')'], ['market', '🛒 Marktplatz'], ['file', '📂 Aus Datei']];
+        let out = '<div class="tabs">' + tabs.map(([k, n]) => '<button class="btn' + (PLUG.tab === k ? ' on' : '') + '" data-act="pl-tab" data-t="' + k + '">' + n + '</button>').join('') + '</div>';
+        if (PLUG.tab === 'installed') {
+            const st = await api('plug', 'list').catch(() => ({ items: [], bundled: [] }));
+            out += st.bundled.filter(b => !st.items.some(i => i.id === b)).map(b => '<div class="panel" style="margin-bottom:10px;border-color:var(--cyan)"><div class="row" style="justify-content:space-between"><span>Mitgeliefert: <b>' + esc(b) + '</b></span><button class="btn small" data-act="pl-bundled" data-id="' + esc(b) + '">Installieren …</button></div></div>').join('');
+            out += st.items.length ? st.items.map(p => '<div class="panel" style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><div><b>' + esc(p.icon + ' ' + p.name) + '</b> <span class="muted small">' + esc(p.version) + (p.author ? ' · ' + esc(p.author) : '') + '</span> '
+                + '<span class="small ' + (p.status === 'running' ? 'ok' : p.error ? 'bad' : 'muted') + '">● ' + esc({ running: 'läuft', starting: 'startet', stopped: 'aus', error: 'Fehler' }[p.status] || p.status) + '</span><div class="muted small">' + esc(p.description) + '</div>'
+                + '<div class="small" style="margin-top:4px">' + p.rights.map(r => '<label style="margin-right:10px"><input type="checkbox" data-act="pl-perm" data-id="' + esc(p.id) + '" data-perm="' + esc(r.id) + '"' + (r.on ? ' checked' : '') + '> ' + esc(r.icon + ' ' + r.label) + '</label>').join('') + (p.foreign && p.foreign.length ? '<span class="muted">· nur in VRC Nexus: ' + esc(p.foreign.join(', ')) + '</span>' : '') + '</div>'
+                + (p.error ? '<div class="bad small">' + esc(p.error) + '</div>' : '') + '</div><div class="row">'
+                + '<label class="small"><input type="checkbox" data-act="pl-toggle" data-id="' + esc(p.id) + '"' + (p.enabled ? ' checked' : '') + '> an</label>'
+                + (p.enabled ? '<button class="btn small" data-act="go" data-p="plug:' + esc(p.id) + '">Öffnen</button>' : '') + '<button class="btn ghost small" data-act="pl-restart" data-id="' + esc(p.id) + '">↻</button><button class="btn ghost small" data-act="pl-log" data-id="' + esc(p.id) + '">Log</button><button class="btn bad small" data-act="pl-remove" data-id="' + esc(p.id) + '">Entfernen</button></div></div><div id="pl-log-' + esc(p.id) + '"></div></div>').join('')
+                : '<div class="panel empty">Noch keine Plugins. Im Marktplatz stöbern oder eine .nxp-Datei installieren.</div>';
+            out += '<p class="muted small">Plugins laufen abgeschottet in eigenen Prozessen und bekommen nur die Rechte, die du bestätigst. Gleiches Format wie VRC Nexus – Plugins mit „VRChat + Destiny 2“ laufen in beiden Apps.</p>';
+        } else if (PLUG.tab === 'market') {
+            out += '<div class="row" style="margin-bottom:10px"><input id="pl-q" placeholder="Suchen …" value="' + esc(PLUG.q) + '" style="flex:1"><button class="btn ghost" data-act="pl-mreload">⟳</button></div><div id="pl-market"><div class="loading">Lade Marktplatz …</div></div>';
+        } else {
+            out += '<div class="panel" style="max-width:640px"><p>Eine <code>.nxp</code>-Datei auswählen – vor der Installation siehst du Name, Autor und die verlangten Rechte.</p><input type="file" id="pl-file" accept=".nxp,.zip"><p class="muted small">Plugins selbst bauen: Format und Schnittstelle wie bei VRC Nexus (docs/PLUGINS.md), mit <code>"apps": ["d2"]</code> oder <code>["vrc","d2"]</code>.</p></div>';
         }
-        if (!on && p.active && group) { const ks = (p.nav || []).map(x => x[0]); group[1] = group[1].filter(([k]) => !ks.includes(k)); if (!group[1].length) NAV.splice(NAV.indexOf(group), 1); }
-        p.active = on;
+        view(out + '<div id="pl-dlg"></div>');
+        if (PLUG.tab === 'market') renderMarket(false);
+    };
+    async function renderMarket(force) {
+        const el = document.getElementById('pl-market'); if (!el) return;
+        try { PLUG.market = await api('marketList', !!force); PLUG.marketErr = ''; } catch (e) { PLUG.marketErr = e.message; }
+        if (PLUG.marketErr) { el.innerHTML = '<div class="panel bad">' + esc(PLUG.marketErr) + '</div>'; return; }
+        const tags = {}; PLUG.market.items.forEach(i => i.tags.forEach(t => { tags[t] = (tags[t] || 0) + 1; }));
+        const q = PLUG.q.toLowerCase();
+        const list = PLUG.market.items.filter(i => (!q || (i.name + ' ' + i.description + ' ' + i.tags.join(' ')).toLowerCase().includes(q)) && (!PLUG.tag || i.tags.includes(PLUG.tag)));
+        el.innerHTML = '<div class="row small" style="margin-bottom:10px">' + Object.keys(tags).map(t => '<span class="tag' + (PLUG.tag === t ? ' on' : '') + '" style="cursor:pointer" data-act="pl-tag" data-t="' + esc(t) + '">#' + esc(t) + '</span>').join(' ') + '</div>'
+            + (list.length ? '<div class="grid">' + list.map(i => '<div class="panel"><div class="row"><span style="font-size:1.6rem">' + esc(i.icon) + '</span><div class="grow"><b>' + esc(i.name) + '</b> <span class="muted small">' + esc(i.version) + (i.author ? ' · ' + esc(i.author) : '') + '</span><div class="small">' + i.apps.map(a => '<span class="tag on">' + (a === 'd2' ? '💠 Destiny 2' : '🥽 VRChat') + '</span>').join(' ') + '</div></div></div>'
+                + '<div class="muted small" style="margin:6px 0">' + esc(i.description) + '</div>' + (i.tags.length ? '<div class="small muted">' + i.tags.map(t => '#' + esc(t)).join(' ') + '</div>' : '')
+                + '<div class="row" style="margin-top:8px;justify-content:space-between"><span class="muted small">⬇ ' + num(i.downloads) + ' · Rechte: ' + esc(i.permissions.join(', ') || 'keine') + '</span>'
+                + (!i.fits ? '<span class="warn small">braucht D2 Nexus ' + esc(i.d2nexus) + '</span>' : i.installed && !i.update ? '<span class="ok small">✔ installiert</span>' : '<button class="btn small" data-act="pl-mget" data-id="' + esc(i.id) + '">' + (i.update ? '⬆ Update ' + esc(i.version) : 'Installieren …') + '</button>') + '</div></div>').join('') + '</div>'
+                : '<div class="panel empty">Noch keine Plugins für D2 Nexus im Marktplatz.</div>')
+            + '<p class="muted small">Gemeinsamer Marktplatz von VRC Nexus und D2 Nexus (ghostnode-labs.dev/market.php) – hier nur Plugins für Destiny 2. Katalog signiert, Pakete per Prüfsumme gesichert.</p>';
+    }
+    function installDialog(r) {
+        const el = document.getElementById('pl-dlg'); if (!el) return;
+        const m = r.manifest;
+        el.innerHTML = '<div class="panel" style="margin-top:14px;border-color:var(--gold)"><div class="ptitle">// ' + (r.update ? 'Update ' + esc(r.update) + ' → ' + esc(m.version) : 'Installieren') + '</div>'
+            + '<div class="row"><span style="font-size:2rem">' + esc(m.icon) + '</span><div><b>' + esc(m.name) + '</b> ' + esc(m.version) + (m.author ? ' · von ' + esc(m.author) : '') + '<div class="muted small">' + esc(m.description) + '</div></div></div>'
+            + '<h5 style="margin:12px 0 4px">Das Plugin möchte:</h5>' + (r.perms.length ? r.perms.map(p => '<div>' + esc(p.icon + ' ' + p.label) + '</div>').join('') : '<div class="ok">✔ keine besonderen Rechte</div>')
+            + (r.foreign.length ? '<div class="muted small" style="margin-top:4px">Nur in VRC Nexus (hier nicht erteilt): ' + esc(r.foreign.map(f => f.id).join(', ')) + '</div>' : '')
+            + '<div class="muted small" style="margin-top:6px">' + r.files + ' Dateien · ' + Math.round(r.size / 1024) + ' KB' + (r.market ? ' · aus dem Marktplatz (Prüfsumme ok)' : '') + '</div>'
+            + '<div class="row" style="margin-top:10px"><button class="btn gold" data-act="pl-install" data-t="' + esc(r.token) + '">Erlauben & installieren</button><button class="btn ghost" data-act="pl-cancel">Abbrechen</button></div></div>';
+        el.scrollIntoView({ behavior: 'smooth' });
     }
 
     /* ---------- Inventar automatisch neu laden ---------- */

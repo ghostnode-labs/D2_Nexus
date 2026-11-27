@@ -6,6 +6,19 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.7.0
+
+- **Shared plugin system with VRC Nexus**: D2 Nexus now uses the same `.nxp` plugin format as VRC Nexus.
+  - A plugin with `"apps": ["vrc", "d2"]` in its `plugin.json` runs in both apps.
+  - Every plugin runs in its own sandboxed process (Node permission model) and only gets the rights you confirm.
+  - The app draws the plugin UI itself from building blocks; plugins never inject HTML.
+  - Plugins with a UI get their own menu entry under "Plugins".
+  - New rights: `destiny` (characters, inventory, milestones, vendors, clan, activity) and `ghostnode` (your GhostNode account). VRC-only rights are shown but never granted in D2 Nexus.
+- **Shared marketplace**: "🧩 Plugins & Marktplatz" lists plugins from the GhostNode marketplace (`ghostnode-labs.dev/market.php`) with tags and game filter. The catalog is Ed25519-signed and every package is checked by size and SHA-256. You can also install `.nxp` files directly.
+- **GhostNode account** (Settings → ◈ GhostNode-Konto): sign in with your website account in the browser (OAuth PKCE, including two-factor). No ID to type in, and the sign-in stays saved (encrypted) until you sign out.
+- **GhostNode admin panel as a plugin** (bundled, works in D2 Nexus and VRC Nexus): server overview, plugin review (approve/reject), user list with lock/unlock, audit log, D2 chat moderation and announcements. The website checks admin rights on every request.
+- The renderer-JS plugin system from 0.6.0 has been removed.
+
 ### New in 0.6.0
 
 - **"Currently doing" without clicking**: the clan page and the right sidebar ask Bungie directly what every online member is doing, for example "▶ Vault of Glass" or "in orbit / menu". Results are cached for 2 minutes, with at most 3 requests at a time.
@@ -198,4 +211,8 @@ npm run dist   # Windows build
 | `backend/d2.js` | Profile, inventory, actions, vendors, milestones, records, clan, activities, stats. |
 | `backend/optimizer.js` | Armor optimizer: Pareto filter plus search with pruning. |
 | `backend/app.js` | Settings, sign-in, loadouts, tags, and the allowed IPC methods. |
+| `backend/plugins.js`, `plugin-host.js`, `nxp.js` | Plugin system (same format as VRC Nexus, see `docs/PLUGINS.md`). |
+| `backend/market.js` | Shared plugin marketplace (signed catalog). |
+| `backend/gnaccount.js` | GhostNode account sign-in (OAuth PKCE, shared with VRC Nexus). |
+| `plugins/src/` | Bundled plugins, packed by `node scripts/build-plugins.js`. |
 | `renderer/` | User interface: HTML, CSS and JS, no framework, strict CSP. |

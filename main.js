@@ -30,6 +30,7 @@ function showWin() { if (!win) return; if (win.isMinimized()) win.restore(); win
 /** Funktionen, die das Backend beim Hauptprozess aufruft */
 const host = {
     notify,
+    openUrl: url => { if (/^https:\/\/[^\s]+$/.test(String(url))) shell.openExternal(String(url)); },
     openDataDir: () => shell.openPath(app.getPath('userData')),
     restart: () => { quitting = true; app.relaunch(); app.quit(); },
     applySystem: sys => {
@@ -193,9 +194,10 @@ app.whenReady().then(() => {
     createTray();
     host.applySystem(core.system());
     core.updater.start();
+    core.plugins.start();
     setTimeout(notifyTick, 20000);
     setInterval(notifyTick, 30 * 60000);
 });
 app.on('second-instance', showWin);
-app.on('before-quit', () => { quitting = true; if (core) core.store.flush(); });
+app.on('before-quit', () => { quitting = true; if (core) { core.store.flush(); try { core.plugins.stop(); } catch (e) { /* egal */ } } });
 app.on('window-all-closed', () => { if (core) core.store.flush(); app.quit(); });

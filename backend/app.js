@@ -12,6 +12,9 @@ const { Updater } = require('./updater');
 const builtin = require('./builtin');
 const { Social } = require('./social');
 const { GodRolls } = require('./godroll');
+const { GnAccount } = require('./gnaccount');
+const { Plugins } = require('./plugins');
+const { Market } = require('./market');
 
 const VERSION = require('../package.json').version;
 const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
@@ -39,6 +42,15 @@ class D2NexusApp {
         this.d2 = new D2({ bungie: this.bungie, manifest: this.manifest, store });
         this.social = new Social({ app: this, fetch });
         this.godrolls = new GodRolls({ store, dir: path.join(dataDir, 'godrolls'), fetch, log });
+        // GhostNode-Konto (gemeinsam mit VRC Nexus) – Anmeldung im Browser, Token verschlüsselt gespeichert
+        this.gn = new GnAccount({
+            base: () => (this.builtin && this.builtin.broker ? this.builtin.broker.replace(/\/d2auth\.php.*$/, '') : this.store.get('gnBase', '') || 'https://ghostnode-labs.dev'),
+            get: k => this.store.get(k, null), set: (k, v) => this.store.set(k, v),
+            crypt: { encrypt: s2 => { if (!this.store.encrypt) throw new Error('Sicherer Speicher ist auf diesem System nicht verfügbar.'); return this.store.encrypt(s2); }, decrypt: s2 => this.store.decrypt(s2) },
+            openUrl: u => { if (this.host.openUrl) this.host.openUrl(u); }, fetch, app: 'd2'
+        });
+        this.plugins = new Plugins(this);
+        this.market = new Market(this, { fetch });
     }
 
     /** eigene Bungie-App (Erweitert) oder die eingebaute GhostNode-App */
@@ -343,8 +355,14 @@ const METHODS = Object.assign(Object.create(null), {
     chatMessages: (a, chan, after) => a.social.messages(String(chan), after),
     chatSend: (a, target, text) => a.social.send(String(target), String(text || '')),
     chatAdmin: (a, op, params) => a.social.admin(String(op), params || {}),
-    plugins: a => ({ off: a.store.get('plugins.off', []) }),
-    setPlugin: (a, id, on) => { if (!/^[a-z0-9-]{1,30}$/.test(String(id))) throw new Error('Ungültiges Plugin.'); const off = new Set(a.store.get('plugins.off', [])); if (on) off.delete(id); else off.add(id); a.store.set('plugins.off', [...off]); return { off: [...off] }; },
+    gnStatus: a => a.gn.status(),
+    gnLogin: a => a.gn.login({ admin: true }),
+    gnLogout: a => a.gn.logout(),
+    gnRefresh: async a => { await a.gn.refresh(); return a.gn.status(); },
+    plug: (a, act, input) => a.plugins.action(String(act), input && typeof input === 'object' ? input : {}),
+    marketList: (a, force) => a.market.list(!!force),
+    marketGet: (a, id) => a.market.get(String(id)),
+    marketRelearn: a => a.market.relearn(),
     godStatus: a => a.godrolls.status(),
     godCfg: (a, o) => a.godrolls.setCfg(o || {}),
     godUpdate: async a => { await a.godrolls.load(true); return a.godrolls.status(); },
