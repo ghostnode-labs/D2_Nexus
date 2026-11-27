@@ -1,0 +1,31 @@
+{
+  "name": "d2-nexus",
+  "productName": "D2 Nexus",
+  "version": "0.1.0",
+  "description": "D2 Nexus – Destiny-2-Begleiter von GhostNode: Inventar, Loadouts, Rüstungs-Optimierer, Woche, Triumphe, Sammlungen, Händler, Clan und Statistik.",
+  "main": "main.js",
+  "author": "GHOST NODE",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "dist": "electron-builder --win portable nsis",
+    "dist:linux": "electron-builder --linux AppImage tar.gz"
+  },
+  "devDependencies": {
+    "electron": "38.4.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "dev.ghostnode-labs.d2nexus",
+    "productName": "D2 Nexus",
+    "copyright": "GHOST NODE",
+    "files": ["main.js", "preload.js", "backend/**", "renderer/**", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "target": ["portable", "nsis"], "icon": "build/icon.ico" },
+    "portable": { "artifactName": "D2-Nexus-${version}-portable.exe" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "D2-Nexus-${version}-Setup.exe", "shortcutName": "D2 Nexus" },
+    "linux": { "target": ["AppImage", "tar.gz"], "icon": "build/icon.png", "category": "Game", "synopsis": "Destiny 2 companion: inventory, loadouts, armor optimizer", "artifactName": "D2-Nexus-${version}-linux-${arch}.${ext}", "executableName": "d2-nexus" }
+  }
+}

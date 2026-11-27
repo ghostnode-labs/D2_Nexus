@@ -1,0 +1,266 @@
+'use strict';
+/* Tests nur mit Attrappen – nie gegen echte Bungie-Konten. */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Bungie, BungieError } = require('../backend/bungie');
+const { optimize, pareto } = require('../backend/optimizer');
+const { Store } = require('../backend/store');
+const { D2NexusApp, call, METHODS } = require('../backend/app');
+const { D2, B } = require('../backend/d2');
+const F = require('../renderer/filter');
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'd2n-'));
+const res = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const ok = r => ({ ErrorCode: 1, ErrorStatus: 'Success', Response: r });
+const fakeCrypto = { encrypt: s => Buffer.from(s).toString('base64').split('').reverse().join(''), decrypt: s => Buffer.from(s.split('').reverse().join(''), 'base64').toString() };
+
+function mockBungie(routes, extra = {}) {
+    const calls = [];
+    let tok = null;
+    const b = new Bungie({
+        config: () => ({ apiKey: 'a'.repeat(32), clientId: '123', clientSecret: extra.secret || '' }),
+        tokens: { get: () => tok, set: t => { tok = t; } },
+        fetch: async (url, opt = {}) => {
+            calls.push({ url, opt });
+            for (const [re, fn] of routes) if (re.test(url)) return fn(url, opt);
+            return res({ ErrorCode: 1, Response: {} });
+        },
+        sleep: async () => {}, now: extra.now || Date.now
+    });
+    b.minGap = 0;
+    return { b, calls, setTok: t => { tok = t; }, getTok: () => tok };
+}
+
+test('Bungie: API-Key-Header und Fehlercodes', async () => {
+    const { b, calls } = mockBungie([[/Milestones/, () => res(ok({ x: 1 }))], [/Broken/, () => res({ ErrorCode: 7, Message: 'Kaputt' })], [/Maint/, () => res({ ErrorCode: 5, Message: 'm' })]]);
+    assert.deepStrictEqual(await b.req('/Destiny2/Milestones/'), { x: 1 });
+    assert.strictEqual(calls[0].opt.headers['X-API-Key'], 'a'.repeat(32));
+    assert.ok(!calls[0].opt.headers.Authorization);
+    await assert.rejects(b.req('/Broken/'), e => e instanceof BungieError && e.code === 7 && /Kaputt/.test(e.message));
+    await assert.rejects(b.req('/Maint/'), /Wartung/);
+});
+
+test('Bungie: Drosselung wird einmal abgewartet und wiederholt', async () => {
+    let n = 0;
+    const { b } = mockBungie([[/Thr/, () => (++n === 1 ? res({ ErrorCode: 36, ThrottleSeconds: 2 }) : res(ok('ja')))]]);
+    assert.strictEqual(await b.req('/Thr/'), 'ja');
+    assert.strictEqual(n, 2);
+});
+
+test('Bungie: angemeldete Anfrage ohne Token → login-Fehler', async () => {
+    const { b } = mockBungie([]);
+    await assert.rejects(b.req('/User/GetMembershipsForCurrentUser/', { auth: true }), e => e.code === 'login');
+});
+
+test('Bungie: Code-Tausch (Confidential = Basic-Auth) und Refresh', async () => {
+    let now = 1000000;
+    const { b, calls, getTok } = mockBungie([
+        [/OAuth\/Token/, (u, o) => res({ access_token: o.body.includes('refresh_token=') ? 'A2' : 'A1', expires_in: 3600, refresh_token: 'R', refresh_expires_in: 7776000, membership_id: '42' })],
+        [/Me/, () => res(ok('ich'))]
+    ], { secret: 's3cr3t', now: () => now });
+    await b.exchangeCode('CODE');
+    const tc = calls[0];
+    assert.match(tc.opt.headers.Authorization, /^Basic /);
+    assert.ok(!tc.opt.body.includes('client_id'), 'bei Confidential kein client_id im Body');
+    assert.strictEqual(getTok().access, 'A1');
+    assert.strictEqual(await b.req('/Me/', { auth: true }), 'ich');
+    assert.strictEqual(calls[1].opt.headers.Authorization, 'Bearer A1');
+    now += 3600 * 1000;   // abgelaufen → Refresh
+    await b.req('/Me/', { auth: true });
+    assert.strictEqual(getTok().access, 'A2');
+    assert.ok(b.loggedIn());
+});
+
+test('Bungie: Public-Client schickt client_id statt Basic-Auth', async () => {
+    const { b, calls } = mockBungie([[/OAuth\/Token/, () => res({ access_token: 'X', expires_in: 3600 })]]);
+    await b.exchangeCode('C');
+    assert.ok(!calls[0].opt.headers.Authorization);
+    assert.match(calls[0].opt.body, /client_id=123/);
+});
+
+test('Bungie: 401 bei angemeldeter Anfrage meldet ab', async () => {
+    const { b, setTok, getTok } = mockBungie([[/X/, () => res({ ErrorCode: 99 }, 401)]]);
+    setTok({ access: 'A', accessExp: Date.now() + 3600000, refresh: '', refreshExp: 0 });
+    await assert.rejects(b.req('/X/', { auth: true }), e => e.code === 'login');
+    assert.strictEqual(getTok(), null);
+});
+
+test('Optimierer: Mindestwerte, höchstens ein Exotic, beste Summe zuerst', () => {
+    const P = (id, v, exotic = false, hash = 1) => ({ id, v, exotic, hash });
+    const slots = [
+        [P('h1', [10, 10, 10, 10, 10, 10]), P('h2', [30, 2, 2, 20, 2, 2]), P('hx', [30, 30, 2, 2, 2, 2], true, 77)],
+        [P('g1', [10, 10, 10, 10, 10, 10]), P('gx', [30, 30, 2, 2, 2, 2], true, 78)],
+        [P('c1', [10, 10, 10, 10, 10, 10])],
+        [P('l1', [10, 10, 10, 10, 10, 10]), P('l2', [5, 5, 5, 5, 5, 5])],
+        [P('k1', [2, 2, 2, 2, 2, 2])]
+    ];
+    const r = optimize(slots, { min: [0, 0, 0, 0, 0, 0] });
+    assert.ok(r.results.length > 0);
+    for (const x of r.results) assert.ok(!(x.items.includes('hx') && x.items.includes('gx')), 'nie zwei Exotics');
+    assert.ok(!r.results.some(x => x.items.includes('l2')), 'dominiertes Teil wurde aussortiert');
+    const withMin = optimize(slots, { min: [0, 0, 0, 40, 0, 0] });
+    for (const x of withMin.results) assert.ok(x.stats[3] >= 40);
+    const forced = optimize(slots, { exotic: 78 });
+    assert.ok(forced.results.every(x => x.items.includes('gx')));
+    const none = optimize(slots, { exotic: -1 });
+    assert.ok(none.results.every(x => !x.items.includes('gx') && !x.items.includes('hx')));
+    assert.strictEqual(optimize(slots, { min: [999, 0, 0, 0, 0, 0] }).results.length, 0);
+});
+
+test('Optimierer: Pareto behält Exotics getrennt', () => {
+    const l = pareto([{ id: 'a', v: [10, 10], exotic: false, sum: 20 }, { id: 'b', v: [5, 5], exotic: true, sum: 10 }, { id: 'c', v: [5, 5], exotic: false, sum: 10 }]);
+    assert.deepStrictEqual(l.map(x => x.id).sort(), ['a', 'b']);
+});
+
+test('Filter: Syntax', () => {
+    const items = [
+        { id: '1', hash: 5, name: 'Gjallarhorn', type: 'Raketenwerfer', exotic: true, tier: 6, bucket: 953998645, power: 2010, locked: true, damage: 3, owner: 'c1', perks: [{ name: 'Wolfsrudel' }] },
+        { id: '2', hash: 6, name: 'Fatebringer', type: 'Handfeuerwaffe', exotic: false, tier: 5, bucket: 1498876634, power: 1990, locked: false, damage: 2, owner: 'vault', perks: [] },
+        { id: '3', hash: 6, name: 'Fatebringer', type: 'Handfeuerwaffe', exotic: false, tier: 5, bucket: 1498876634, power: 1980, locked: false, damage: 2, owner: 'vault', perks: [] },
+        { id: '4', hash: 9, name: 'Helm', type: 'Helm', exotic: false, tier: 5, bucket: 3448274439, power: 2000, total: 68, classType: 1, owner: 'c1', perks: [] }
+    ];
+    const ctx = { tags: { 2: 'favorit' }, notes: { 3: 'gutes PvP-Roll' }, dupes: F.dupes(items) };
+    const q = s => items.filter(F.compile(s, ctx)).map(i => i.id);
+    assert.deepStrictEqual(q('is:exotic'), ['1']);
+    assert.deepStrictEqual(q('ist:waffe -is:exotic'), ['2', '3']);
+    assert.deepStrictEqual(q('power:>=2000'), ['1', '4']);
+    assert.deepStrictEqual(q('is:dupe'), ['2', '3']);
+    assert.deepStrictEqual(q('tag:favorit'), ['2']);
+    assert.deepStrictEqual(q('notiz:pvp'), ['3']);
+    assert.deepStrictEqual(q('perk:wolf'), ['1']);
+    assert.deepStrictEqual(q('is:solar'), ['1']);
+    assert.deepStrictEqual(q('is:tresor'), ['2', '3']);
+    assert.deepStrictEqual(q('total:>65 is:jäger'), ['4']);
+    assert.deepStrictEqual(q('"fate"'), ['2', '3']);
+    assert.deepStrictEqual(q(''), ['1', '2', '3', '4']);
+});
+
+test('Store: Geheimnisse nur verschlüsselt auf der Platte', () => {
+    const dir = tmp(); const f = path.join(dir, 's.json');
+    const s = new Store(f, fakeCrypto);
+    s.setSecret('tokens', { access: 'GEHEIM123' }); s.flush();
+    const raw = fs.readFileSync(f, 'utf8');
+    assert.ok(!raw.includes('GEHEIM123'));
+    assert.strictEqual(new Store(f, fakeCrypto).secret('tokens').access, 'GEHEIM123');
+    const plain = new Store(path.join(dir, 'p.json'));
+    assert.throws(() => plain.setSecret('x', 'y'), /Sicherer Speicher/);
+});
+
+const { appWithMock } = require('./fixture');
+
+test('App: Charaktere, Inventar und Währungen aus Manifest + Profil', async () => {
+    const { app } = appWithMock();
+    const c = await app.d2.characters();
+    assert.strictEqual(c.account.bungieName, 'Loona#0042');
+    assert.strictEqual(c.characters[0].id, 'c1');
+    assert.strictEqual(c.characters[0].className, 'Jäger');
+    assert.strictEqual(c.guardianRank, 7);
+    assert.deepStrictEqual(c.currencies.map(x => [x.name, x.qty]), [['Glimmer', 250000]]);
+    const inv = await app.d2.inventory();
+    const g = inv.items.find(i => i.id === '1001');
+    assert.ok(g.exotic && g.equipped && g.locked && g.power === 2010 && g.owner === 'c1');
+    const f = inv.items.find(i => i.id === '1002');
+    assert.strictEqual(f.owner, 'vault'); assert.strictEqual(f.bucket, B.kinetic);
+});
+
+test('App: Verschieben Tresor → Charakter und Ausrüsten (über Bungie-Aktionen)', async () => {
+    const { app, posted } = appWithMock();
+    await app.d2.move('1002', 'c2', { equip: true });
+    assert.deepStrictEqual(posted.map(p => p.path), ['/Destiny2/Actions/Items/TransferItem/', '/Destiny2/Actions/Items/EquipItem/']);
+    assert.deepStrictEqual(posted[0].body, { itemReferenceHash: 101, stackSize: 1, transferToVault: false, itemId: '1002', characterId: 'c2', membershipType: 3 });
+});
+
+test('App: ausgerüsteter Gegenstand wird vor dem Verschieben ersetzt', async () => {
+    const { app, posted } = appWithMock();
+    // 1003 ist ausgerüstet auf c1 und hat keinen Ersatz → klare Fehlermeldung
+    await assert.rejects(app.d2.move('1003', 'vault'), /Kein Ersatz/);
+    assert.strictEqual(posted.length, 0);
+});
+
+test('App: Charakter → Charakter läuft über den Tresor', async () => {
+    const { app, posted } = appWithMock();
+    // 1002 erst auf c2 legen, dann zu c1
+    await app.d2.move('1002', 'c2');
+    posted.length = 0;
+    app.d2.profile.profileInventory.data.items = [];
+    app.d2.profile.characterInventories.data.c2.items = [{ itemHash: 101, itemInstanceId: '1002', bucketHash: B.kinetic }];
+    app.d2.profileAt = Date.now();
+    await app.d2.move('1002', 'c1');
+    assert.deepStrictEqual(posted.map(p => p.body.transferToVault), [true, false]);
+    assert.deepStrictEqual(posted.map(p => p.body.characterId), ['c2', 'c1']);
+});
+
+test('App: Loadouts speichern, anlegen, löschen', async () => {
+    const { app, posted } = appWithMock();
+    const l = await app.loadoutFromEquipped('c1', 'Raid');
+    assert.strictEqual(l.name, 'Raid'); assert.deepStrictEqual(l.items.map(i => i.id).sort(), ['1001', '1003']);
+    const l2 = app.saveLoadout({ name: 'Mit Tresor', classType: 1, items: [{ id: '1002', name: 'Fatebringer' }, { id: '9999', name: 'Weg' }, { id: 'evil;', name: 'x' }] });
+    assert.strictEqual(l2.items.length, 2, 'ungültige IDs fliegen raus');
+    const r = await app.applyLoadout(l2.id, 'c1');
+    assert.deepStrictEqual(r.missing, ['Weg']);
+    assert.ok(posted.some(p => p.path.includes('EquipItems')));
+    app.deleteLoadout(l2.id);
+    assert.strictEqual(app.loadouts().length, 1);
+});
+
+test('App: Einstellungen prüfen Eingaben, Secret verschlüsselt', () => {
+    const { app, dir } = appWithMock();
+    assert.throws(() => app.saveSettings({ apiKey: 'zu-kurz' }), /API-Key/);
+    assert.throws(() => app.saveSettings({ clientId: 'abc' }), /Zahl/);
+    assert.throws(() => app.saveSettings({ redirect: 'http://unsicher' }), /https/);
+    app.saveSettings({ clientSecret: 'SUPERGEHEIM' }); app.store.flush();
+    assert.ok(!fs.readFileSync(path.join(dir, 'd.json'), 'utf8').includes('SUPERGEHEIM'));
+    const s = app.settings();
+    assert.ok(s.hasSecret); assert.ok(!JSON.stringify(s).includes('SUPERGEHEIM')); assert.ok(!JSON.stringify(s).includes('b'.repeat(32)));
+});
+
+test('App: Anmeldung prüft den state-Parameter', async () => {
+    const { app } = appWithMock([[/OAuth\/Token/, () => res({ access_token: 'NEU', expires_in: 3600 })]]);
+    const st = app.loginStart();
+    assert.match(st.url, /client_id=99&response_type=code&state=[a-f0-9]{32}/);
+    await assert.rejects(app.loginFinish(st.redirect + '?code=x&state=falsch'), /ungültiger Status/);
+    const st2 = app.loginStart();
+    const me = await app.loginFinish(st2.redirect + '?code=x&state=' + st2.state);
+    assert.strictEqual(me.membershipId, '4611');
+});
+
+test('App: Woche, Xûr und öffentliche Daten', async () => {
+    const { app } = appWithMock();
+    const m = await app.d2.milestones();
+    assert.strictEqual(m.milestones[0].name, 'Raid der Woche');
+    assert.strictEqual(m.milestones[0].activities[0].name, 'Gläserne Kammer');
+    const x = await app.xur();
+    assert.ok(x.here); assert.strictEqual(x.vendor.sales[0].name, 'Gjallarhorn'); assert.strictEqual(x.vendor.sales[0].costs[0].qty, 29);
+});
+
+test('App: Wochen-Reset ist Dienstag 17:00 UTC', () => {
+    const d = new D2({ bungie: {}, manifest: {}, store: {} });
+    assert.strictEqual(d.nextReset(new Date('2026-11-27T12:00:00Z')), '2026-12-01T17:00:00.000Z');   // Freitag
+    assert.strictEqual(d.nextReset(new Date('2026-12-01T16:59:00Z')), '2026-12-01T17:00:00.000Z');   // Dienstag kurz davor
+    assert.strictEqual(d.nextReset(new Date('2026-12-01T17:00:00Z')), '2026-12-08T17:00:00.000Z');   // genau zum Reset
+});
+
+test('IPC: nur erlaubte Methoden, Fehler als Objekt', async () => {
+    const { app } = appWithMock();
+    assert.deepStrictEqual(await call(app, 'constructor'), { ok: false, error: 'Unbekannte Funktion.' });
+    assert.deepStrictEqual(await call(app, '__proto__'), { ok: false, error: 'Unbekannte Funktion.' });
+    const r = await call(app, 'setTag', ['abc', 'favorit']);
+    assert.strictEqual(r.ok, false);
+    assert.ok((await call(app, 'setTag', ['1001', 'favorit'])).ok);
+    assert.strictEqual(app.tags().tags['1001'], 'favorit');
+    assert.ok(Object.keys(METHODS).length > 40);
+});
+
+test('Manifest: Tabellen werden verkleinert und auf der Platte zwischengespeichert', async () => {
+    const { app, dir } = appWithMock();
+    const t = await app.manifest.table('DestinyInventoryItemLiteDefinition');
+    assert.strictEqual(t[100].n, 'Gjallarhorn'); assert.strictEqual(t[100].ex, 1);
+    assert.ok(fs.existsSync(path.join(dir, 'manifest', 'v1', 'de', 'DestinyInventoryItemLiteDefinition.json')));
+    app.manifest.tables.clear();
+    let fetched = 0; const orig = app.bungie.getJson.bind(app.bungie); app.bungie.getJson = async u => { fetched++; return orig(u); };
+    await app.manifest.table('DestinyInventoryItemLiteDefinition');
+    assert.strictEqual(fetched, 0, 'zweites Mal aus dem Cache');
+});

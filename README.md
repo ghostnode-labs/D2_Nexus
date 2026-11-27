@@ -1,0 +1,96 @@
+# D2 Nexus
+
+**D2 Nexus** is GhostNode's Destiny 2 companion for Windows and Linux. It is built in the same style as VRC Nexus, but for Destiny 2.
+
+It talks directly to the official Bungie API. No GhostNode server is involved, and your keys stay on your PC.
+
+> D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
+
+### New in 0.1.0 (first release)
+
+- **Sign in with Bungie** (OAuth)
+  - The sign-in opens in its own window.
+  - Supports cross save and choosing a platform.
+  - Tokens are stored encrypted (OS keychain via Electron safeStorage).
+- **Inventory**
+  - Shows all characters and the vault side by side, plus the postmaster.
+  - Move items by drag & drop. Hold Shift while dropping to also equip the item.
+  - Equip, lock or unlock items.
+  - Change sockets for free plugs (shaders, ornaments, mods, switchable perks).
+  - Add tags and notes.
+  - Search syntax:
+    - `is:exotic`, `is:dupe`, `is:weapon`, `is:armor`, `is:solar`
+    - `power:>2000`, `total:>=65`
+    - `tag:favorit`, `perk:…`, `note:…`
+    - prefix a term with `-` to negate it
+- **Loadouts**
+  - Your own D2 Nexus loadouts: save what you have equipped and apply it to any character. Items are fetched from the vault or another character automatically.
+  - In-game loadouts: equip, save into a slot, or clear a slot.
+- **Armor optimizer**
+  - Finds the best combinations of helmet, gauntlets, chest, legs and class item.
+  - Options: minimum per stat, weighting, a cap per stat, and a flat bonus for mods.
+  - At most one exotic, or a specific exotic you choose.
+  - Apply a result directly or save it as a loadout.
+- **Vault cleanup**: suggests duplicates and low-stat armor and can tag them `zerlegen` ("dismantle"). D2 Nexus never deletes anything.
+- **Week & milestones**
+  - Countdown to the weekly reset.
+  - Rotating activities.
+  - Your weekly reward progress per character.
+- **Season**: season rank and progress to the next rank.
+- **Triumphs & titles**: triumph score, seals with progress, and the full triumph tree with objectives.
+- **Collections**: the full collection tree, with owned and missing items.
+- **Vendors**: all vendors per character with prices and refresh timers.
+- **Xûr**: what he sells and when he is around.
+- **Clan**: members with online status, plus "what is this player doing right now".
+- **Friends**: your Bungie.net friends with online status.
+- **Player search**: search by Bungie name (`Name#1234`) or name prefix.
+- **Activities**: history per character, filtered by mode (raid, dungeon, Crucible, Gambit, strikes, Nightfall). Click an activity to open its post-game report.
+- **Statistics**: lifetime PvE, PvP and total.
+- **News & alerts**: Bungie news and global alerts (maintenance etc.).
+- **Notifications**: when Xûr arrives and at the weekly reset.
+- **Item names in 10 languages**: the Destiny manifest is cached locally per version and language.
+
+## Setup (once)
+
+D2 Nexus needs your own free Bungie application:
+
+1. Go to <https://www.bungie.net/en/Application> and choose **Create New App**.
+2. **OAuth Client Type**: `Confidential` keeps you signed in for about 90 days. `Public` also works, but then you must sign in again every hour.
+3. **Redirect URL**: `https://ghostnode-labs.dev/d2-callback`
+   - The page does not have to exist. D2 Nexus intercepts the redirect.
+   - You can use any other https URL, as long as it matches the one in D2 Nexus settings.
+4. **Scopes**:
+   - Read your Destiny 2 information
+   - Move or equip Destiny gear
+   - Read your BNet friends
+5. **Origin Header**: leave it empty.
+6. In D2 Nexus → **Einstellungen** (Settings), enter the API key, the OAuth client_id and, for a Confidential app, the client_secret.
+7. Click **Mit Bungie anmelden** (Sign in with Bungie).
+
+## Download
+
+Every push to `main` builds a release:
+
+- Windows: setup or portable `.exe`
+- Linux: AppImage or tar.gz
+
+**Portable data on a USB stick:** put a folder named `D2-Nexus-Daten` next to the portable `.exe`. All data is then stored there.
+
+## Development
+
+```
+npm ci
+npm start      # run the app
+npm test       # tests (node:test, mocks only – never real Bungie accounts)
+npm run dist   # Windows build
+```
+
+| Path | Contents |
+|---|---|
+| `main.js` / `preload.js` | Electron main process: window, Bungie sign-in, notifications. IPC is whitelisted. |
+| `backend/bungie.js` | API client: API key, OAuth, token refresh, throttling. |
+| `backend/manifest.js` | Destiny manifest: loads only the needed tables, slims them down and caches them. |
+| `backend/d2.js` | Profile, inventory, actions, vendors, milestones, records, clan, activities, stats. |
+| `backend/optimizer.js` | Armor optimizer: Pareto filter plus search with pruning. |
+| `backend/app.js` | Settings, sign-in, loadouts, tags, and the allowed IPC methods. |
+| `renderer/` | User interface: HTML, CSS and JS, no framework, strict CSP. |

@@ -1,0 +1,521 @@
+'use strict';
+/* D2 Nexus – Oberfläche. Kein Inline-JS (CSP): alle Klicks laufen über data-act. */
+(function () {
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const img = p => p ? (p.startsWith('http') ? p : 'https://www.bungie.net' + p) : '';
+    const num = n => Number(n || 0).toLocaleString('de-DE');
+    const dt = s => s ? new Date(s).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–';
+    const ago = s => { if (!s) return '–'; const m = Math.round((Date.now() - Date.parse(s)) / 60000); if (m < 60) return 'vor ' + m + ' min'; const h = Math.round(m / 60); if (h < 48) return 'vor ' + h + ' h'; return 'vor ' + Math.round(h / 24) + ' Tagen'; };
+    const dur = sec => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' h ' + m + ' min' : m + ' min'; };
+    const until = s => { const ms = Date.parse(s) - Date.now(); if (ms <= 0) return 'jetzt'; const d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000); return (d ? d + ' T ' : '') + h + ' h ' + m + ' min'; };
+
+    const S = { page: 'home', settings: null, me: null, chars: null, inv: null, tags: { tags: {}, notes: {}, list: [] }, sel: null, search: '', cache: {}, busy: false };
+    const CLASS_NAMES = ['Titan', 'Jäger', 'Warlock', 'Alle'];
+    const B = { kinetic: 1498876634, energy: 2465295065, power: 953998645, helmet: 3448274439, gauntlets: 3551918588, chest: 14239492, legs: 20886954, classItem: 1585787867, ghost: 4023194814, sparrow: 2025709351, ship: 284967655, subclass: 3284755031, emblem: 4274335291, postmaster: 215593132, vault: 138197802, consumables: 1469714392, modifications: 3313201758 };
+    const ROWS = [
+        ['Kinetisch', B.kinetic], ['Energie', B.energy], ['Schwer', B.power],
+        ['Helm', B.helmet], ['Handschuhe', B.gauntlets], ['Brust', B.chest], ['Beine', B.legs], ['Klassen-Gegenstand', B.classItem],
+        ['Geist', B.ghost], ['Sparrow', B.sparrow], ['Schiff', B.ship]
+    ];
+
+    const NAV = [
+        ['Start', [['home', '🏠', 'Übersicht']]],
+        ['Ausrüstung', [['inventory', '🎒', 'Inventar'], ['loadouts', '🧩', 'Loadouts'], ['optimizer', '📐', 'Rüstungs-Optimierer'], ['vaultclean', '🧹', 'Tresor aufräumen']]],
+        ['Fortschritt', [['weekly', '📅', 'Woche & Meilensteine'], ['season', '🌟', 'Saison'], ['triumphs', '🏆', 'Triumphe & Titel'], ['collections', '📚', 'Sammlungen']]],
+        ['Welt', [['vendors', '🛒', 'Händler'], ['xur', '👁', 'Xûr']]],
+        ['Gemeinschaft', [['clan', '🛡', 'Clan'], ['friends', '👥', 'Freunde'], ['search', '🔎', 'Spielersuche']]],
+        ['Statistik', [['activities', '📜', 'Aktivitäten'], ['stats', '📊', 'Statistik']]],
+        ['Mehr', [['news', '📰', 'News'], ['settings', '⚙', 'Einstellungen']]]
+    ];
+    const NEED_LOGIN = new Set(['inventory', 'loadouts', 'optimizer', 'vaultclean', 'season', 'triumphs', 'collections', 'vendors', 'clan', 'friends', 'activities', 'stats']);
+
+    async function api(name, ...args) {
+        const r = await window.d2.call(name, ...args);
+        if (!r || !r.ok) { const e = new Error(r && r.error || 'Fehler'); e.code = r && r.code; throw e; }
+        return r.data;
+    }
+    function toast(msg, err) {
+        const t = document.createElement('div'); t.className = 't' + (err ? ' err' : ''); t.textContent = msg;
+        $('#toast').appendChild(t); setTimeout(() => t.remove(), err ? 7000 : 3500);
+    }
+    const view = html => { $('#view').innerHTML = html; };
+    const loading = (t = 'Lade …') => view('<div class="loading">' + esc(t) + '</div>');
+    const failed = e => {
+        if (e.code === 'login') return view('<div class="panel empty"><p>' + esc(e.message) + '</p><button class="btn" data-act="login">Mit Bungie anmelden</button></div>');
+        if (e.code === 'config') return view('<div class="panel empty"><p>' + esc(e.message) + '</p><button class="btn" data-act="go" data-p="settings">Zu den Einstellungen</button></div>');
+        view('<div class="panel empty"><p class="bad">' + esc(e.message) + '</p><button class="btn ghost" data-act="reload">Erneut versuchen</button></div>');
+    };
+
+    /* ---------- Navigation ---------- */
+    function renderNav() {
+        $('#nav').innerHTML = NAV.map(([sec, items]) => '<div class="nav-sec">' + esc(sec) + '</div>' + items.map(([k, ic, n]) => '<div class="nav-i' + (S.page === k ? ' on' : '') + '" data-act="go" data-p="' + k + '"><span class="ic">' + ic + '</span>' + esc(n) + '</div>').join('')).join('');
+        const m = S.me;
+        $('#me').innerHTML = m ? '<div class="acc">' + (m.avatar ? '<img src="' + esc(img(m.avatar)) + '" alt="">' : '') + '<div><div class="n">' + esc(m.displayName) + '</div><div class="s">' + esc(m.bungieName) + '</div></div></div>'
+            : (S.settings && S.settings.hasApiKey ? '<button class="btn" data-act="login" style="width:100%">Mit Bungie anmelden</button>' : '<div class="s muted small">Noch nicht eingerichtet</div>');
+    }
+    const TITLES = Object.fromEntries(NAV.flatMap(([sec, items]) => items.map(([k, , n]) => [k, [sec, n]])));
+    async function go(p) {
+        S.page = p; closeDetail();
+        const [sec, n] = TITLES[p] || ['', p];
+        $('#crumb').textContent = 'D2 NEXUS // ' + sec.toUpperCase(); $('#title').textContent = n;
+        $('#search').style.visibility = ['inventory', 'vaultclean'].includes(p) ? 'visible' : 'hidden';
+        renderNav();
+        if (NEED_LOGIN.has(p) && !S.settings.loggedIn) return failed(Object.assign(new Error(S.settings.hasApiKey ? 'Für diese Seite bitte mit Bungie anmelden.' : 'Zuerst API-Key und OAuth-Client-ID eintragen.'), { code: S.settings.hasApiKey ? 'login' : 'config' }));
+        try { await (PAGES[p] || PAGES.home)(p === 'settings' && !S.settings.hasApiKey); } catch (e) { failed(e); }
+    }
+
+    /* ---------- Startseite ---------- */
+    const PAGES = {};
+    PAGES.home = async () => {
+        if (!S.settings.hasApiKey) return PAGES.settings(true);
+        loading();
+        const h = await api('home');
+        if (h.profile && !h.profile.error) { S.chars = h.profile; S.me = h.profile.account; renderNav(); }
+        let out = '';
+        if (h.alerts && h.alerts.alerts && h.alerts.alerts.length) out += '<div class="panel" style="margin-bottom:14px;border-color:var(--warn)"><div class="ptitle">// Hinweise von Bungie</div>' + h.alerts.alerts.map(a => '<div>' + esc(a.html.replace(/<[^>]+>/g, '')) + '</div>').join('') + '</div>';
+        if (h.profile && !h.profile.error) out += charsHtml(h.profile.characters, false);
+        else if (!h.loggedIn) out += '<div class="panel" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><div><b>Nicht angemeldet.</b> <span class="muted">Ohne Anmeldung siehst du Woche, Händler-Rotation und News.</span></div><button class="btn" data-act="login">Mit Bungie anmelden</button></div></div>';
+        out += '<div class="grid">';
+        if (h.profile && !h.profile.error) {
+            const p = h.profile;
+            out += '<div class="panel"><div class="ptitle">// Konto</div>'
+                + kv('Hüter-Rang', p.guardianRank + ' (höchster ' + p.lifetimeGuardianRank + ')') + kv('Spielzeit gesamt', dur(p.minutesTotal * 60))
+                + (h.season && h.season.season ? kv('Saison', h.season.season.name) + kv('Saison-Rang', h.season.rank) + (h.season.progress ? '<div class="bar" style="margin:6px 0"><i style="width:' + Math.round(h.season.progress.into / Math.max(1, h.season.progress.next) * 100) + '%"></i></div>' : '') : '')
+                + '<div class="ptitle" style="margin-top:12px">// Währungen</div>' + p.currencies.slice(0, 8).map(c => '<div class="kv"><span>' + (c.icon ? '<img src="' + esc(img(c.icon)) + '" style="width:16px;vertical-align:-3px"> ' : '') + esc(c.name) + '</span><b>' + num(c.qty) + '</b></div>').join('') + '</div>';
+        }
+        if (h.milestones && !h.milestones.error) {
+            out += '<div class="panel"><div class="ptitle">// Diese Woche <span class="muted small">Reset in ' + esc(until(h.milestones.resetAt)) + '</span></div><div class="list">'
+                + h.milestones.milestones.slice(0, 10).map(m => '<div class="li">' + (m.icon ? '<img src="' + esc(img(m.icon)) + '" alt="">' : '') + '<div class="grow"><div class="n">' + esc(m.name) + '</div><div class="muted small">' + esc(m.activities.map(a => a.name).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(' · ') || m.desc.slice(0, 80)) + '</div></div></div>').join('') + '</div></div>';
+        }
+        if (h.news && !h.news.error) out += '<div class="panel"><div class="ptitle">// Neuigkeiten</div><div class="list">' + h.news.articles.slice(0, 6).map(n => '<div class="li" style="cursor:pointer" data-act="open" data-url="' + esc(n.link) + '">' + (n.image ? '<img src="' + esc(img(n.image)) + '" style="width:64px;height:36px;object-fit:cover">' : '') + '<div class="grow"><div class="n">' + esc(n.title) + '</div><div class="muted small">' + esc(dt(n.date)) + '</div></div></div>').join('') + '</div></div>';
+        out += '</div>';
+        view(out);
+    };
+    const kv = (k, v) => '<div class="kv"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
+    function charsHtml(chars, drop) {
+        return '<div class="chars">' + chars.map(c => '<div class="char' + '" ' + (drop ? 'data-drop="' + esc(c.id) + '"' : '') + ' style="background-image:url(\'' + esc(img(c.emblemBg)) + '\')"><div><div class="cn">' + esc(c.className) + (c.titleName ? ' <span class="small" style="color:var(--gold)">„' + esc(c.titleName) + '“</span>' : '') + '</div><div class="cs">' + esc(c.race) + (c.activity && c.activity.name ? ' · ▶ ' + esc(c.activity.name) : ' · ' + esc(ago(c.lastPlayed))) + '</div></div><div class="pl">✦' + esc(c.light) + '</div></div>').join('') + '</div>';
+    }
+
+    /* ---------- Inventar ---------- */
+    async function loadInv(force) {
+        const [chars, inv, tags] = await Promise.all([api('characters', !!force), api('inventory', !!force), api('tags')]);
+        S.chars = chars; S.me = chars.account; S.inv = inv; S.tags = tags; renderNav();
+    }
+    function itemTile(i, opts = {}) {
+        const tag = S.tags.tags[i.id];
+        const TAG_IC = { favorit: '★', behalten: '✔', pvp: '⚔', pve: '🛡', zerlegen: '✖', archiv: '🗄' };
+        return '<div class="it t' + (i.tier || 5) + (i.equipped && opts.big ? ' eq' : '') + (i.masterwork ? ' mw' : '') + (opts.dim ? ' dim' : '') + (S.sel === i.id ? ' sel' : '') + '" draggable="' + (i.transferable ? 'true' : 'false') + '" data-act="item" data-id="' + esc(i.id) + '" data-hash="' + i.hash + '" title="' + esc(i.name + (i.power ? ' · ' + i.power : '') + (i.type ? ' · ' + i.type : '')) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')">'
+            + (i.wm ? '<div class="wm" style="background-image:url(\'' + esc(img(i.wm)) + '\')"></div>' : '')
+            + (i.power ? '<span class="pw">' + i.power + '</span>' : (i.qty > 1 ? '<span class="qty">' + i.qty + '</span>' : ''))
+            + (i.locked ? '<span class="lk">🔒</span>' : '') + (tag ? '<span class="tg">' + (TAG_IC[tag] || '•') + '</span>' : '') + '</div>';
+    }
+    PAGES.inventory = async () => {
+        if (!S.inv) { loading('Inventar wird geladen … (beim ersten Mal lädt das Manifest, das dauert etwas)'); await loadInv(); }
+        renderInventory();
+    };
+    function renderInventory() {
+        const inv = S.inv, chars = S.chars.characters;
+        const match = window.D2Filter.compile(S.search, { tags: S.tags.tags, notes: S.tags.notes, dupes: window.D2Filter.dupes(inv.items) });
+        const cols = chars.length + 1;
+        const tpl = 'grid-template-columns: repeat(' + chars.length + ', minmax(190px, 1fr)) minmax(320px, 2fr)';
+        let out = charsHtml(chars, true);
+        const post = chars.map(c => inv.items.filter(i => i.owner === c.id && i.location === B.postmaster));
+        if (post.some(p => p.length)) out += '<div class="panel" style="margin-bottom:12px"><div class="ptitle">// Postmeister</div><div class="inv-head" style="' + tpl + '">' + post.map((p, k) => '<div class="inv-col"><div class="items">' + p.map(i => itemTile(i, { dim: !match(i) })).join('') + '</div>' + (p.length ? '<button class="btn ghost small" style="margin-top:6px" data-act="pull" data-c="' + esc(chars[k].id) + '">Alles abholen (' + p.length + ')</button>' : '') + '</div>').join('') + '<div></div></div></div>';
+        out += '<div class="inv"><div class="inv-head" style="' + tpl + '">' + chars.map(c => '<div class="muted small">' + esc(c.className) + '</div>').join('') + '<div class="muted small">Tresor (' + inv.vaultCount + ' / 700)</div></div>';
+        for (const [label, b] of ROWS) {
+            out += '<div class="inv-row" style="' + tpl + '">';
+            for (const c of chars) {
+                const here = inv.items.filter(i => i.owner === c.id && i.bucket === b && i.location !== B.postmaster);
+                const eq = here.find(i => i.equipped);
+                out += '<div class="inv-col" data-drop="' + esc(c.id) + '" data-b="' + b + '"><h4>' + esc(label) + '</h4>' + (eq ? '<div class="equipped-slot">' + itemTile(eq, { big: true, dim: !match(eq) }) + '</div>' : '')
+                    + '<div class="items">' + here.filter(i => !i.equipped).sort(sortItems).map(i => itemTile(i, { dim: !match(i) })).join('') + '</div></div>';
+            }
+            const v = inv.items.filter(i => i.owner === 'vault' && i.bucket === b).sort(sortItems);
+            out += '<div class="inv-col" data-drop="vault" data-b="' + b + '"><h4>' + esc(label) + ' · ' + v.length + '</h4><div class="items">' + v.map(i => itemTile(i, { dim: !match(i) })).join('') + '</div></div></div>';
+        }
+        const other = inv.items.filter(i => i.owner === 'vault' && !ROWS.some(r => r[1] === i.bucket));
+        if (other.length) out += '<div class="inv-row" style="' + tpl + '">' + chars.map(() => '<div></div>').join('') + '<div class="inv-col"><h4>Sonstiges im Tresor · ' + other.length + '</h4><div class="items">' + other.sort(sortItems).map(i => itemTile(i, { dim: !match(i) })).join('') + '</div></div></div>';
+        out += '</div>';
+        void cols;
+        view(out);
+    }
+    const sortItems = (a, b) => (b.tier - a.tier) || (b.power - a.power) || a.name.localeCompare(b.name);
+
+    /* ---------- Gegenstand-Detail ---------- */
+    function closeDetail() { $('#detail').hidden = true; S.sel = null; }
+    async function openItem(id) {
+        const i = S.inv && S.inv.items.find(x => x.id === id);
+        if (!i) return;
+        S.sel = id;
+        const chars = S.chars.characters;
+        const owner = i.owner === 'vault' ? 'Tresor' : (chars.find(c => c.id === i.owner) || {}).className;
+        const statNames = S.inv.statNames || {};
+        let h = '<div class="dt-head t' + i.tier + '"><button class="x" data-act="close">✕</button><h3>' + esc(i.name) + '</h3><div class="small">' + esc(i.type) + ' · ' + esc(i.tierName) + (i.damageName ? ' · ' + esc(i.damageName) : '') + '</div>'
+            + (i.power ? '<div style="font-size:1.8rem;font-weight:700;margin-top:4px">✦ ' + i.power + '</div>' : '') + '</div><div class="dt-body">';
+        h += '<div class="muted small">Ort: ' + esc(owner) + (i.equipped ? ' · ausgerüstet' : '') + (i.crafted ? ' · gefertigt' : '') + (i.masterwork ? ' · Meisterwerk' : '') + '</div>';
+        h += '<h5>Verschieben</h5><div class="row">' + chars.map(c => '<button class="btn ghost small" data-act="move" data-id="' + esc(i.id) + '" data-t="' + esc(c.id) + '"' + (i.transferable ? '' : ' disabled') + '>→ ' + esc(c.className) + '</button>'
+            + ((i.classType === 3 || i.classType === c.classType) && i.canEquip ? '<button class="btn small" data-act="equipto" data-id="' + esc(i.id) + '" data-t="' + esc(c.id) + '">Ausrüsten</button>' : '')).join('')
+            + (i.owner !== 'vault' ? '<button class="btn ghost small" data-act="move" data-id="' + esc(i.id) + '" data-t="vault"' + (i.transferable ? '' : ' disabled') + '>→ Tresor</button>' : '') + '</div>';
+        h += '<h5>Markieren</h5><div class="row"><button class="btn ghost small" data-act="lock" data-id="' + esc(i.id) + '" data-s="' + (i.locked ? 0 : 1) + '">' + (i.locked ? '🔓 Entsperren' : '🔒 Sperren') + '</button>'
+            + '<select data-act="tag" data-id="' + esc(i.id) + '"><option value="">– Tag –</option>' + S.tags.list.map(t => '<option' + (S.tags.tags[i.id] === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>'
+            + '<textarea data-act="note" data-id="' + esc(i.id) + '" rows="2" style="width:100%;margin-top:6px" placeholder="Notiz …">' + esc(S.tags.notes[i.id] || '') + '</textarea>';
+        if (i.stats && Object.keys(i.stats).length) {
+            h += '<h5>Werte' + (i.total !== undefined ? ' · Summe ' + i.total : '') + '</h5>';
+            const isArmor = i.total !== undefined;
+            const keys = isArmor ? S.inv.armorStats.map(String) : Object.keys(i.stats);
+            const det = isArmor ? null : await api('itemDetail', i.id).catch(() => null);
+            const names = det ? Object.fromEntries(det.stats.map(s => [String(s.hash), s.name])) : {};
+            for (const k of keys) {
+                const n = (statNames[k] && statNames[k].n) || names[k]; if (!n) continue;
+                const v = i.stats[k] || 0; const max = isArmor ? 45 : 100;
+                h += '<div class="stat"><span class="muted">' + esc(n) + '</span><div class="bar"><i style="width:' + Math.min(100, v / max * 100) + '%"></i></div><b>' + v + '</b></div>';
+            }
+        }
+        if (i.perks && i.perks.length) h += '<h5>Perks & Sockel</h5><div class="perks">' + i.perks.map(p => '<span class="perk">' + (p.icon ? '<img src="' + esc(img(p.icon)) + '" alt="">' : '') + esc(p.name) + '</span>').join('') + '</div>'
+            + '<button class="btn ghost small" style="margin-top:8px" data-act="sockets" data-id="' + esc(i.id) + '">Sockel ändern …</button><div id="sockets"></div>';
+        h += '</div>';
+        $('#detail').innerHTML = h; $('#detail').hidden = false;
+        if (S.page === 'inventory') renderInventory();
+    }
+    async function showSockets(id) {
+        $('#sockets').innerHTML = '<div class="loading">Lade Sockel …</div>';
+        const r = await api('plugOptions', id);
+        $('#sockets').innerHTML = r.sockets.map(s => '<div class="sock"><div class="row">' + (s.currentIcon ? '<img src="' + esc(img(s.currentIcon)) + '" style="width:24px">' : '') + '<b class="small">' + esc(s.currentName || '(leer)') + '</b></div>'
+            + (s.options.length ? '<div class="opts">' + s.options.slice(0, 60).map(o => '<img src="' + esc(img(o.icon)) + '" title="' + esc(o.name + (o.desc ? ' – ' + o.desc : '')) + '" data-act="plug" data-id="' + esc(id) + '" data-s="' + s.index + '" data-h="' + o.hash + '">').join('') + '</div>' : '') + '</div>').join('') || '<div class="muted small">Keine änderbaren Sockel.</div>';
+    }
+    async function action(label, fn, reloadInv = true) {
+        if (S.busy) return toast('Einen Moment – vorherige Aktion läuft noch.');
+        S.busy = true; document.body.style.cursor = 'progress';
+        try { const r = await fn(); if (label) toast(label); if (reloadInv && S.inv) { await loadInv(true); if (S.page === 'inventory') renderInventory(); if (S.sel) openItem(S.sel); } return r; }
+        catch (e) { toast(e.message, true); }
+        finally { S.busy = false; document.body.style.cursor = ''; }
+    }
+
+    /* ---------- Loadouts ---------- */
+    PAGES.loadouts = async () => {
+        loading();
+        if (!S.inv) await loadInv();
+        const [mine, game] = await Promise.all([api('loadouts'), api('gameLoadouts').catch(e => ({ error: e.message }))]);
+        const chars = S.chars.characters;
+        let out = '<div class="panel" style="margin-bottom:14px"><div class="ptitle">// Aktuelle Ausrüstung speichern</div><div class="row">' + chars.map(c => '<button class="btn" data-act="lo-snap" data-c="' + esc(c.id) + '">＋ ' + esc(c.className) + '</button>').join('') + '</div></div>';
+        out += '<div class="ptitle">// Meine Loadouts (D2 Nexus)</div>';
+        out += mine.length ? '<div class="grid">' + mine.map(l => '<div class="panel"><div class="ptitle"><span>' + esc(l.name) + '</span><span class="muted small">' + esc(CLASS_NAMES[l.classType]) + '</span></div><div class="items">' + l.items.map(i => '<div class="it" title="' + esc(i.name) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')"></div>').join('') + '</div><div class="row" style="margin-top:10px">'
+            + chars.filter(c => l.classType === 3 || c.classType === l.classType).map(c => '<button class="btn small" data-act="lo-apply" data-id="' + l.id + '" data-c="' + esc(c.id) + '">Anlegen: ' + esc(c.className) + '</button>').join('')
+            + '<button class="btn ghost small" data-act="lo-rename" data-id="' + l.id + '">Umbenennen</button><button class="btn bad small" data-act="lo-del" data-id="' + l.id + '">Löschen</button></div></div>').join('') + '</div>'
+            : '<div class="panel empty">Noch keine Loadouts. Speichere die aktuelle Ausrüstung oben.</div>';
+        out += '<div class="ptitle" style="margin-top:18px">// Loadouts im Spiel</div>';
+        if (game.error) out += '<div class="panel muted">' + esc(game.error) + '</div>';
+        else out += '<div class="grid">' + chars.map(c => '<div class="panel"><div class="ptitle">// ' + esc(c.className) + '</div><div class="list">' + (game.loadouts[c.id] || []).map(l => '<div class="li">' + (l.icon ? '<img src="' + esc(img(l.icon)) + '" style="background:url(\'' + esc(img(l.color)) + '\') center/cover">' : '<div style="width:36px"></div>') + '<div class="grow"><div class="n">' + esc(l.empty ? 'Leerer Platz ' + (l.index + 1) : (l.name || 'Loadout ' + (l.index + 1))) + '</div><div class="muted small">' + esc(l.items.slice(0, 4).map(i => i.name).join(', ')) + '</div></div>'
+            + (l.empty ? '' : '<button class="btn small" data-act="glo-eq" data-c="' + esc(c.id) + '" data-i="' + l.index + '">Anlegen</button>') + '<button class="btn ghost small" data-act="glo-snap" data-c="' + esc(c.id) + '" data-i="' + l.index + '" title="Aktuelle Ausrüstung hier speichern">⤓</button>' + (l.empty ? '' : '<button class="btn ghost small" data-act="glo-clear" data-c="' + esc(c.id) + '" data-i="' + l.index + '" title="Leeren">✕</button>') + '</div>').join('') + '</div></div>').join('') + '</div>';
+        view(out);
+    };
+
+    /* ---------- Optimierer ---------- */
+    PAGES.optimizer = async () => {
+        if (!S.inv) { loading(); await loadInv(); }
+        const chars = S.chars.characters;
+        const st = S.inv.armorStats.map(h => (S.inv.statNames[h] || {}).n || h);
+        const o = S.cache.opt || { classType: chars[0] ? chars[0].classType : 0, min: [0, 0, 0, 0, 0, 0], weight: [1, 1, 1, 1, 1, 1], exotic: '', cap: 200, bonus: 0 };
+        S.cache.opt = o;
+        let out = '<div class="panel" style="margin-bottom:14px"><div class="row"><label>Klasse <select id="op-class">' + [0, 1, 2].map(c => '<option value="' + c + '"' + (o.classType === c ? ' selected' : '') + '>' + CLASS_NAMES[c] + '</option>').join('') + '</select></label>'
+            + '<label>Exotic <select id="op-ex"><option value="">beliebig (max. 1)</option><option value="-1"' + (o.exotic === '-1' ? ' selected' : '') + '>keins</option></select></label>'
+            + '<label>Obergrenze je Wert <input id="op-cap" type="number" value="' + o.cap + '" style="width:80px"></label>'
+            + '<label>Zuschlag je Wert (Mods) <input id="op-bonus" type="number" value="' + o.bonus + '" style="width:70px"></label></div>'
+            + '<table class="t" style="margin-top:10px"><tr><th>Wert</th><th>Mindestens</th><th>Gewichtung</th></tr>' + st.map((n, k) => '<tr><td>' + esc(n) + '</td><td><input type="number" class="op-min" data-k="' + k + '" value="' + o.min[k] + '" style="width:90px"></td><td><input type="number" class="op-w" data-k="' + k + '" value="' + o.weight[k] + '" step="0.5" style="width:90px"></td></tr>').join('') + '</table>'
+            + '<div class="row" style="margin-top:10px"><button class="btn" data-act="opt-run">Beste Kombinationen suchen</button><span class="muted small" id="op-info"></span></div></div><div id="op-res"></div>';
+        view(out);
+        if (S.cache.optRes) renderOpt(S.cache.optRes);
+    };
+    async function runOpt() {
+        const o = S.cache.opt;
+        o.classType = Number($('#op-class').value); o.exotic = $('#op-ex').value; o.cap = Number($('#op-cap').value) || 200; o.bonus = Number($('#op-bonus').value) || 0;
+        document.querySelectorAll('.op-min').forEach(i => { o.min[i.dataset.k] = Number(i.value) || 0; });
+        document.querySelectorAll('.op-w').forEach(i => { o.weight[i.dataset.k] = Number(i.value) || 0; });
+        $('#op-res').innerHTML = '<div class="loading">Rechne …</div>';
+        const r = await api('optimize', { ...o, exotic: o.exotic === '' ? null : Number(o.exotic) });
+        S.cache.optRes = r;
+        const sel = $('#op-ex'); sel.innerHTML = '<option value="">beliebig (max. 1)</option><option value="-1">keins</option>' + r.exotics.map(x => '<option value="' + x.hash + '">' + esc(x.name) + '</option>').join(''); sel.value = o.exotic;
+        renderOpt(r);
+    }
+    function renderOpt(r) {
+        const names = r.armorStats.map(h => (r.statNames[h] || {}).n || h);
+        $('#op-info') && ($('#op-info').textContent = r.checked.toLocaleString('de-DE') + ' Kombinationen geprüft in ' + r.ms + ' ms' + (r.note ? ' – ' + r.note : ''));
+        $('#op-res').innerHTML = r.results.length ? '<div class="panel">' + r.results.map((x, k) => '<div class="opt-res">' + x.items.map(i => '<div class="it ' + (i.exotic ? 't6' : 't5') + '" title="' + esc(i.name + ' · ' + i.stats.join('/')) + '" data-act="item" data-id="' + esc(i.id) + '" style="background-image:url(\'' + esc(img(i.icon)) + '\')"></div>').join('')
+            + '<div><div class="opt-stats">' + x.stats.map((v, j) => '<span>' + esc(names[j]) + ' <b>' + v + '</b></span>').join('') + '<span>Summe <b>' + x.total + '</b></span></div><div class="row" style="margin-top:6px">' + S.chars.characters.filter(c => c.classType === S.cache.opt.classType).map(c => '<button class="btn small" data-act="opt-apply" data-k="' + k + '" data-c="' + esc(c.id) + '">Anlegen: ' + esc(c.className) + '</button>').join('') + '<button class="btn ghost small" data-act="opt-save" data-k="' + k + '">Als Loadout speichern</button></div></div></div>').join('') + '</div>'
+            : '<div class="panel empty">Keine Kombination erfüllt die Mindestwerte.</div>';
+    }
+
+    /* ---------- Tresor aufräumen ---------- */
+    PAGES.vaultclean = async () => {
+        if (!S.inv) { loading(); await loadInv(); }
+        const items = S.inv.items.filter(i => i.id && !i.locked && !S.tags.tags[i.id] && (i.total !== undefined || [B.kinetic, B.energy, B.power].includes(i.bucket)) && !i.equipped && !i.exotic);
+        const byHash = new Map();
+        for (const i of items) { if (!byHash.has(i.hash)) byHash.set(i.hash, []); byHash.get(i.hash).push(i); }
+        const dupes = [...byHash.values()].filter(l => l.length > 1).map(l => l.sort((a, b) => (b.total || b.power) - (a.total || a.power)));
+        const lowArmor = S.inv.items.filter(i => i.total !== undefined && i.total < 60 && !i.locked && !i.exotic && !i.equipped && !S.tags.tags[i.id]);
+        let out = '<div class="panel" style="margin-bottom:14px"><b>Vorschläge zum Zerlegen.</b> <span class="muted">D2 Nexus löscht nichts – zerlegen musst du im Spiel. Markiere hier mit dem Tag „zerlegen“ und suche im Spiel danach.</span></div>';
+        out += '<div class="ptitle">// Doppelte (ungesperrt, ohne Tag) – ' + dupes.length + '</div><div class="grid sm">' + dupes.map(l => '<div class="panel"><div class="small" style="margin-bottom:6px"><b>' + esc(l[0].name) + '</b> × ' + l.length + '</div><div class="items">' + l.map((i, k) => itemTile(i, { dim: k === 0 })).join('') + '</div><div class="muted small" style="margin-top:4px">Das beste (hell) bleibt.</div><button class="btn ghost small" style="margin-top:6px" data-act="tag-many" data-ids="' + esc(l.slice(1).map(i => i.id).join(',')) + '">Rest als „zerlegen“ markieren</button></div>').join('') + '</div>';
+        out += '<div class="ptitle" style="margin-top:18px">// Rüstung mit Werte-Summe unter 60 – ' + lowArmor.length + '</div><div class="panel"><div class="items">' + lowArmor.map(i => itemTile(i)).join('') + '</div>' + (lowArmor.length ? '<button class="btn ghost small" style="margin-top:8px" data-act="tag-many" data-ids="' + esc(lowArmor.map(i => i.id).join(',')) + '">Alle als „zerlegen“ markieren</button>' : '') + '</div>';
+        view(out);
+    };
+
+    /* ---------- Woche ---------- */
+    PAGES.weekly = async () => {
+        loading();
+        const m = await api('milestones');
+        if (S.settings.loggedIn && !S.chars) S.chars = await api('characters');
+        let out = '<div class="panel" style="margin-bottom:14px"><b>Nächster Wochen-Reset:</b> ' + esc(dt(m.resetAt)) + ' <span class="muted">(in ' + esc(until(m.resetAt)) + ')</span></div><div class="grid">';
+        out += m.milestones.map(x => '<div class="card"><div class="img" style="background-image:url(\'' + esc(img(x.image || (x.activities[0] && x.activities[0].image))) + '\')"><div class="ov">' + esc(x.name) + '</div></div><div class="body"><div class="muted small">' + esc(x.desc) + '</div>' + (x.activities.length ? '<div class="small" style="margin-top:6px">' + x.activities.slice(0, 6).map(a => '• ' + esc(a.name) + (a.light ? ' <span class="muted">(' + a.light + ')</span>' : '')).join('<br>') + '</div>' : '') + (x.end ? '<div class="muted small" style="margin-top:6px">bis ' + esc(dt(x.end)) + '</div>' : '') + '</div></div>').join('');
+        out += '</div>';
+        if (m.mine && S.chars) out += '<div class="ptitle" style="margin-top:18px">// Mein Fortschritt diese Woche</div><div class="grid">' + S.chars.characters.map(c => '<div class="panel"><div class="ptitle">// ' + esc(c.className) + '</div><div class="list">' + (m.mine[c.id] || []).filter(x => x.rewards.length).map(x => '<div class="li">' + (x.icon ? '<img src="' + esc(img(x.icon)) + '">' : '') + '<div class="grow n">' + esc(x.name) + '</div>' + (x.rewards.every(r => r.earned) ? '<span class="ok">✔</span>' : '<span class="muted">' + x.rewards.filter(r => r.earned).length + '/' + x.rewards.length + '</span>') + '</div>').join('') + '</div></div>').join('') + '</div>';
+        view(out);
+    };
+
+    /* ---------- Saison ---------- */
+    PAGES.season = async () => {
+        loading();
+        const s = await api('season');
+        if (!s.season) return view('<div class="panel empty">Keine Saison-Daten.</div>');
+        const pct = s.progress ? Math.round(s.progress.into / Math.max(1, s.progress.next) * 100) : 0;
+        view('<div class="panel" style="max-width:640px"><div class="ptitle">// ' + esc(s.season.name) + '</div>' + kv('Saison-Nummer', s.season.number) + kv('Läuft bis', dt(s.season.end)) + kv('Noch', until(s.season.end)) + (s.pass ? kv('Saisonpass', s.pass.name) : '') + kv('Rang', s.rank)
+            + (s.progress ? '<div class="small muted" style="margin-top:10px">Bis zum nächsten Rang: ' + num(s.progress.into) + ' / ' + num(s.progress.next) + ' XP</div><div class="bar gold" style="margin-top:4px"><i style="width:' + pct + '%"></i></div>' : '') + '</div>');
+    };
+
+    /* ---------- Triumphe & Sammlungen ---------- */
+    PAGES.triumphs = async () => {
+        loading('Triumphe werden geladen …');
+        const r = await api('records');
+        S.cache.records = r;
+        let out = '<div class="grid sm" style="margin-bottom:14px"><div class="panel"><div class="ptitle">// Triumph-Punkte</div><div style="font-size:1.8rem;font-weight:700">' + num(r.score) + '</div><div class="muted small">Gesamt seit Start: ' + num(r.lifetimeScore) + '</div></div></div>';
+        out += '<div class="ptitle">// Siegel & Titel</div><div class="grid sm">' + r.seals.map(s => '<div class="panel seal' + (s.complete ? ' done' : '') + '" data-act="node" data-h="' + s.hash + '" style="cursor:pointer">' + (s.icon ? '<img src="' + esc(img(s.icon)) + '">' : '') + '<div><b>' + esc(s.title) + '</b></div><div class="muted small">' + s.done + ' / ' + s.total + (s.gilded ? ' · vergoldet' : '') + '</div><div class="bar' + (s.complete ? ' gold' : '') + '" style="margin-top:6px"><i style="width:' + Math.round(s.done / Math.max(1, s.total) * 100) + '%"></i></div></div>').join('') + '</div>';
+        if (r.rootNode) out += '<div style="margin-top:16px"><button class="btn" data-act="node" data-h="' + r.rootNode + '">Alle Triumph-Kategorien öffnen</button></div>';
+        view(out);
+    };
+    PAGES.collections = async () => {
+        loading('Sammlungen werden geladen …');
+        const r = S.cache.records || await api('records');
+        S.cache.records = r;
+        if (!r.collectionRoot) return view('<div class="panel empty">Keine Sammlungsdaten.</div>');
+        return openNode(r.collectionRoot, true);
+    };
+    async function openNode(hash, replaceTrail) {
+        if (replaceTrail) S.cache.trail = [];
+        S.cache.trail = (S.cache.trail || []).filter(t => t.hash !== hash);
+        loading();
+        const n = await api('node', hash);
+        S.cache.trail.push({ hash, name: n.name });
+        let out = '<div class="row small" style="margin-bottom:12px">' + S.cache.trail.map((t, k) => (k ? ' › ' : '') + '<a href="#" data-act="node" data-h="' + t.hash + '">' + esc(t.name || 'Start') + '</a>').join('') + '</div>';
+        if (n.nodes.length) out += '<div class="grid sm">' + n.nodes.map(c => '<div class="panel" data-act="node" data-h="' + c.hash + '" style="cursor:pointer"><div class="row">' + (c.icon ? '<img src="' + esc(img(c.icon)) + '" style="width:36px">' : '') + '<b>' + esc(c.name) + '</b></div>' + (c.progress ? '<div class="muted small" style="margin-top:6px">' + c.progress.done + ' / ' + c.progress.total + '</div><div class="bar"><i style="width:' + Math.round(c.progress.done / Math.max(1, c.progress.total) * 100) + '%"></i></div>' : '') + '</div>').join('') + '</div>';
+        if (n.records.length) out += '<div class="list" style="margin-top:12px">' + n.records.map(r => '<div class="li">' + (r.icon ? '<img src="' + esc(img(r.icon)) + '">' : '') + '<div class="grow"><div class="n">' + esc(r.name) + (r.done ? ' <span class="ok">✔</span>' : '') + '</div><div class="muted small">' + esc(r.desc) + '</div>' + r.objectives.map(o => '<div class="small">' + esc(o.name) + ' ' + num(o.progress) + ' / ' + num(o.total) + '</div><div class="bar"><i style="width:' + Math.min(100, Math.round(o.progress / Math.max(1, o.total) * 100)) + '%"></i></div>').join('') + '</div><div class="muted small">' + (r.score ? r.score + ' P.' : '') + '</div></div>').join('') + '</div>';
+        if (n.collectibles.length) out += '<div class="muted small" style="margin:12px 0 6px">' + n.collectibles.filter(c => c.owned).length + ' / ' + n.collectibles.length + ' gesammelt</div><div class="coll">' + n.collectibles.map(c => '<div class="it t' + (c.tier || 5) + (c.owned ? '' : ' missing') + '" title="' + esc(c.name + (c.source ? ' – ' + c.source : '')) + '" style="background-image:url(\'' + esc(img(c.icon)) + '\')"></div>').join('') + '</div>';
+        view(out);
+    }
+
+    /* ---------- Händler & Xûr ---------- */
+    PAGES.vendors = async () => {
+        loading('Händler werden geladen …');
+        if (!S.chars) S.chars = await api('characters');
+        const cid = S.cache.vendorChar || S.chars.characters[0].id;
+        const r = await api('vendors', cid);
+        let out = '<div class="tabs">' + S.chars.characters.map(c => '<button class="btn' + (c.id === cid ? ' on' : '') + '" data-act="vendor-char" data-c="' + esc(c.id) + '">' + esc(c.className) + '</button>').join('') + '</div>';
+        out += '<div class="grid">' + r.vendors.filter(v => v.sales.length).map(vendorCard).join('') + '</div>';
+        view(out);
+    };
+    const vendorCard = v => '<div class="panel"><div class="row" style="margin-bottom:8px">' + (v.icon ? '<img src="' + esc(img(v.icon)) + '" style="width:44px;border-radius:6px">' : '') + '<div><b>' + esc(v.name) + '</b><div class="muted small">' + esc(v.subtitle) + (v.refresh ? ' · neu in ' + esc(until(v.refresh)) : '') + '</div></div></div><div class="list">'
+        + v.sales.slice(0, 30).map(s => '<div class="li"><img src="' + esc(img(s.icon)) + '" style="border:2px solid ' + (s.exotic ? 'var(--exotic)' : s.tier === 5 ? 'var(--legendary)' : 'var(--line)') + '"><div class="grow"><div class="n">' + esc(s.name) + (s.qty > 1 ? ' ×' + s.qty : '') + '</div><div class="muted small">' + esc(s.type) + '</div></div><div class="small" style="text-align:right">' + s.costs.map(c => num(c.qty) + ' ' + esc(c.name)).join('<br>') + '</div></div>').join('') + '</div></div>';
+    PAGES.xur = async () => {
+        loading();
+        const x = await api('xur');
+        if (!x.here) return view('<div class="panel empty"><p>Xûr ist gerade nicht da.</p><p class="muted">Er kommt freitags um 18:00 Uhr (MEZ) und bleibt bis zum Wochen-Reset am Dienstag. D2 Nexus meldet sich, wenn er da ist (Einstellungen → Benachrichtigungen).</p></div>');
+        view('<div class="grid">' + vendorCard(x.vendor) + '</div>');
+    };
+
+    /* ---------- Clan, Freunde, Suche ---------- */
+    PAGES.clan = async () => {
+        loading();
+        const r = await api('clan');
+        if (!r.clan) return view('<div class="panel empty">Du bist in keinem Clan.</div>');
+        const on = r.members.filter(m => m.online).length;
+        view('<div class="panel" style="margin-bottom:14px"><div class="ptitle">// ' + esc(r.clan.name) + ' ' + esc(r.clan.banner) + '</div><div class="muted">' + esc(r.clan.motto) + '</div>' + kv('Mitglieder', r.clan.members) + kv('Gerade online', on) + '</div>'
+            + '<div class="panel"><table class="t"><tr><th></th><th>Name</th><th>Rang</th><th>Zuletzt</th><th></th></tr>' + r.members.map(m => '<tr><td><span class="dot' + (m.online ? ' on' : '') + '"></span></td><td>' + esc(m.name) + (m.code ? '<span class="muted">#' + String(m.code).padStart(4, '0') + '</span>' : '') + '</td><td class="muted">' + esc(['', 'Anfänger', 'Mitglied', 'Admin', 'Akteur', 'Gründer'][m.rank] || m.rank) + '</td><td class="muted">' + (m.online ? '<span class="ok">online</span>' : esc(ago(m.lastOnline))) + '</td><td>' + (m.online ? '<button class="btn ghost small" data-act="whatdoing" data-t="' + m.membershipType + '" data-id="' + esc(m.membershipId) + '">Was macht er/sie?</button>' : '') + '</td></tr>').join('') + '</table></div>');
+    };
+    PAGES.friends = async () => {
+        loading();
+        const r = await api('friends');
+        view('<div class="panel"><div class="ptitle">// Bungie-Freunde · ' + r.friends.filter(f => f.online).length + ' online</div><div class="list">' + r.friends.map(f => '<div class="li"><span class="dot' + (f.online ? ' on' : '') + '"></span><div class="grow"><div class="n">' + esc(f.name) + (f.code ? '<span class="muted">#' + String(f.code).padStart(4, '0') + '</span>' : '') + '</div><div class="muted small">' + esc(f.title || (f.online ? 'online' : 'offline')) + '</div></div></div>').join('') + '</div></div>');
+    };
+    PAGES.search = async () => {
+        view('<div class="panel" style="max-width:720px"><div class="row"><input id="ps-q" placeholder="Bungie-Name, z. B. Hüter#1234" style="flex:1"><button class="btn" data-act="ps-go">Suchen</button></div><div id="ps-res" style="margin-top:12px"></div></div>');
+        $('#ps-q').focus();
+    };
+    async function playerSearch() {
+        const q = $('#ps-q').value;
+        $('#ps-res').innerHTML = '<div class="loading">Suche …</div>';
+        try {
+            const r = await api('searchPlayer', q);
+            $('#ps-res').innerHTML = r.players.length ? '<div class="list">' + r.players.map(p => '<div class="li">' + (p.icon ? '<img src="' + esc(img(p.icon)) + '">' : '') + '<div class="grow n">' + esc(p.name) + '<span class="muted">#' + String(p.code).padStart(4, '0') + '</span></div><button class="btn ghost small" data-act="whatdoing" data-t="' + p.membershipType + '" data-id="' + esc(p.membershipId) + '">Profil</button></div>').join('') + '</div><div id="ps-prof" style="margin-top:12px"></div>' : '<div class="muted">Niemand gefunden.</div>';
+        } catch (e) { $('#ps-res').innerHTML = '<div class="bad">' + esc(e.message) + '</div>'; }
+    }
+    async function whatDoing(t, id) {
+        try {
+            const r = await api('playerActivity', t, id);
+            toast((r.name || 'Spieler') + ': ' + (r.activity && r.activity.name ? 'spielt gerade ' + r.activity.name : 'gerade in keiner Aktivität') + (r.characters.length ? ' · max. Licht ' + Math.max(...r.characters.map(c => c.light)) : ''));
+        } catch (e) { toast(e.message, true); }
+    }
+
+    /* ---------- Aktivitäten & Statistik ---------- */
+    const MODES = [[0, 'Alle'], [4, 'Raid'], [82, 'Dungeon'], [5, 'Schmelztiegel'], [63, 'Gambit'], [18, 'Strikes'], [46, 'Dämmerung'], [7, 'PvE']];
+    PAGES.activities = async () => {
+        loading();
+        if (!S.chars) S.chars = await api('characters');
+        const cid = S.cache.actChar || S.chars.characters[0].id, mode = S.cache.actMode || 0;
+        const r = await api('activities', cid, { mode, count: 40 });
+        view('<div class="tabs">' + S.chars.characters.map(c => '<button class="btn' + (c.id === cid ? ' on' : '') + '" data-act="act-char" data-c="' + esc(c.id) + '">' + esc(c.className) + '</button>').join('') + '<span style="width:20px"></span>' + MODES.map(([m, n]) => '<button class="btn' + (m === mode ? ' on' : '') + '" data-act="act-mode" data-m="' + m + '">' + n + '</button>').join('') + '</div>'
+            + '<div class="panel"><table class="t"><tr><th>Datum</th><th>Aktivität</th><th>Dauer</th><th>K</th><th>T</th><th>A</th><th>K/T</th><th></th></tr>' + r.activities.map(a => '<tr class="click" data-act="pgcr" data-id="' + esc(a.id) + '"><td class="muted">' + esc(dt(a.date)) + '</td><td>' + esc(a.name) + '</td><td>' + esc(dur(a.seconds)) + '</td><td>' + a.kills + '</td><td>' + a.deaths + '</td><td>' + a.assists + '</td><td>' + Number(a.kd).toFixed(2) + '</td><td>' + (a.completed ? '<span class="ok">✔</span>' : esc(a.standing)) + '</td></tr>').join('') + '</table>' + (r.activities.length ? '' : '<div class="empty">Keine Aktivitäten.</div>') + '</div><div id="pgcr" style="margin-top:14px"></div>');
+    };
+    async function showPgcr(id) {
+        $('#pgcr').innerHTML = '<div class="loading">Lade Bericht …</div>';
+        try {
+            const r = await api('pgcr', id);
+            $('#pgcr').innerHTML = '<div class="card"><div class="img" style="background-image:url(\'' + esc(img(r.image)) + '\')"><div class="ov">' + esc(r.name) + ' · ' + esc(dt(r.date)) + '</div></div><div class="body"><table class="t"><tr><th>Spieler</th><th>Klasse</th><th>Licht</th><th>K</th><th>T</th><th>A</th><th>Punkte</th></tr>' + r.players.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.className) + '</td><td>' + p.light + '</td><td>' + p.kills + '</td><td>' + p.deaths + '</td><td>' + p.assists + '</td><td>' + num(p.score) + '</td></tr>').join('') + '</table></div></div>';
+        } catch (e) { $('#pgcr').innerHTML = '<div class="bad">' + esc(e.message) + '</div>'; }
+    }
+    PAGES.stats = async () => {
+        loading();
+        const r = await api('stats');
+        const L = { activitiesCleared: 'Abgeschlossene Aktivitäten', kills: 'Besiegte Gegner', deaths: 'Tode', assists: 'Assists', killsDeathsRatio: 'K/T', efficiency: 'Effizienz', precisionKills: 'Präzisions-Kills', secondsPlayed: 'Spielzeit', longestKillSpree: 'Längste Serie', bestSingleGameKills: 'Meiste Kills (Spiel)', resurrectionsPerformed: 'Wiederbelebungen', publicEventsCompleted: 'Öffentliche Events', heroicPublicEventsCompleted: 'davon heroisch', orbsDropped: 'Kraftkugeln', longestKillDistance: 'Weitester Kill', highestLightLevel: 'Höchstes Licht' };
+        const col = (t, o) => '<div class="panel"><div class="ptitle">// ' + t + '</div>' + Object.entries(L).filter(([k]) => o[k] && o[k] !== '–').map(([k, n]) => kv(n, o[k])).join('') + '</div>';
+        view('<div class="grid">' + col('PvE', r.pve) + col('PvP', r.pvp) + col('Gesamt', r.total) + '</div>');
+    };
+
+    /* ---------- News ---------- */
+    PAGES.news = async () => {
+        loading();
+        const r = await api('news', 0);
+        view('<div class="grid">' + r.articles.map(n => '<div class="card" style="cursor:pointer" data-act="open" data-url="' + esc(n.link) + '"><div class="img" style="background-image:url(\'' + esc(img(n.image)) + '\')"></div><div class="body"><b>' + esc(n.title) + '</b><div class="muted small">' + esc(dt(n.date)) + '</div><div class="small" style="margin-top:6px">' + esc(n.desc) + '</div></div></div>').join('') + '</div>');
+    };
+
+    /* ---------- Einstellungen ---------- */
+    PAGES.settings = async (first) => {
+        const s = S.settings = await api('settings');
+        renderNav();
+        view('<div class="setup">' + (first === true ? '<div class="panel" style="margin-bottom:14px;border-color:var(--cyan)"><div class="ptitle">// Willkommen bei D2 Nexus</div><p>Damit D2 Nexus mit Destiny 2 sprechen darf, brauchst du einmalig eine eigene (kostenlose) Bungie-Anwendung:</p><ol>'
+            + '<li>Auf <a href="#" data-act="open" data-url="https://www.bungie.net/en/Application">bungie.net/en/Application</a> anmelden → <b>Create New App</b>.</li>'
+            + '<li><b>OAuth Client Type:</b> <code>Confidential</code> (bleibt länger angemeldet) – oder <code>Public</code> (dann alle 60 min neu anmelden).</li>'
+            + '<li><b>Redirect URL:</b> <code>' + esc(s.redirect) + '</code> (die Seite muss nicht existieren – D2 Nexus fängt die Weiterleitung ab).</li>'
+            + '<li><b>Scope:</b> „Read your Destiny 2 information“, „Move or equip Destiny gear“, „Read your BNet Messages / Friends“ (für Freunde) anhaken.</li>'
+            + '<li><b>Origin Header:</b> leer lassen (oder <code>*</code>). Speichern.</li>'
+            + '<li>API-Key, OAuth client_id und (bei Confidential) OAuth client_secret unten eintragen.</li></ol><p class="muted small">Die Schlüssel bleiben auf deinem PC; Secret und Anmeldung werden mit der Verschlüsselung deines Betriebssystems gespeichert.</p></div>' : '')
+            + '<div class="panel"><div class="ptitle">// Bungie-Anwendung</div>'
+            + '<label class="field">API-Key</label><input id="st-key" placeholder="' + esc(s.apiKey || '32 Zeichen') + '" autocomplete="off">'
+            + '<label class="field">OAuth client_id</label><input id="st-cid" value="' + esc(s.clientId) + '" autocomplete="off">'
+            + '<label class="field">OAuth client_secret ' + (s.hasSecret ? '<span class="ok">(gespeichert)</span>' : '<span class="muted">(nur bei „Confidential“)</span>') + '</label><input id="st-sec" type="password" placeholder="' + (s.hasSecret ? '•••••• (leer lassen = behalten)' : '') + '" autocomplete="off">'
+            + '<label class="field">Redirect URL (muss genau wie bei Bungie eingetragen sein)</label><input id="st-red" value="' + esc(s.redirect) + '">'
+            + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save">Speichern</button>' + (s.hasSecret ? '<button class="btn ghost small" data-act="st-clearsec">Secret entfernen</button>' : '') + '</div></div>'
+            + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Anmeldung</div>' + (s.loggedIn ? '<p>Angemeldet' + (S.me ? ' als <b>' + esc(S.me.bungieName || S.me.displayName) + '</b>' : '') + '.</p><div class="row"><button class="btn ghost" data-act="logout">Abmelden</button>' + (S.me && S.me.memberships.length > 1 ? '<select data-act="membership">' + S.me.memberships.map(m => '<option value="' + esc(m.membershipId) + '"' + (m.membershipId === S.me.membershipId ? ' selected' : '') + '>' + esc(m.name) + ' (' + ({ 1: 'Xbox', 2: 'PlayStation', 3: 'Steam', 5: 'Stadia', 6: 'Epic' }[m.membershipType] || m.membershipType) + ')</option>').join('') + '</select>' : '') + '</div>' : '<button class="btn" data-act="login"' + (s.hasApiKey ? '' : ' disabled') + '>Mit Bungie anmelden</button>') + '</div>'
+            + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Allgemein</div>'
+            + '<label class="field">Sprache der Spieldaten (Namen von Waffen, Aktivitäten …)</label><select id="st-lang">' + [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pl', 'Polski'], ['pt-br', 'Português'], ['ru', 'Русский'], ['ja', '日本語'], ['ko', '한국어']].map(([k, n]) => '<option value="' + k + '"' + (s.lang === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+            + '<label class="field">Benachrichtigungen</label><label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset</label>'
+            + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save2">Speichern</button></div></div>'
+            + '<p class="muted small" style="margin-top:14px">D2 Nexus ' + esc(s.version) + ' · GhostNode · nicht mit Bungie verbunden oder von Bungie unterstützt. Destiny ist eine Marke von Bungie, Inc.</p></div>');
+    };
+
+    /* ---------- Ereignisse ---------- */
+    document.addEventListener('click', async e => {
+        const el = e.target.closest('[data-act]');
+        if (!el || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return;
+        const a = el.dataset.act;
+        if (el.tagName === 'A') e.preventDefault();
+        try {
+            switch (a) {
+                case 'go': return go(el.dataset.p);
+                case 'reload': S.inv = null; S.cache = { opt: S.cache.opt }; return go(S.page);
+                case 'open': return window.d2.open(el.dataset.url);
+                case 'login': {
+                    const r = await window.d2.login();
+                    if (!r.ok) return toast(r.error, true);
+                    S.me = r.data; S.settings = await api('settings'); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
+                }
+                case 'logout': await api('logout'); S.me = null; S.inv = null; S.chars = null; S.settings = await api('settings'); toast('Abgemeldet.'); return go('settings');
+                case 'item': return openItem(el.dataset.id);
+                case 'close': closeDetail(); if (S.page === 'inventory') renderInventory(); return;
+                case 'move': return action('Verschoben.', () => api('move', el.dataset.id, el.dataset.t, false));
+                case 'equipto': return action('Ausgerüstet.', () => api('equip', el.dataset.id, el.dataset.t));
+                case 'lock': return action(el.dataset.s === '1' ? 'Gesperrt.' : 'Entsperrt.', () => api('lock', el.dataset.id, el.dataset.s === '1'));
+                case 'pull': return action('Postmeister geleert.', () => api('pullPostmaster', el.dataset.c));
+                case 'sockets': return showSockets(el.dataset.id);
+                case 'plug': return action('Sockel geändert.', () => api('insertPlug', el.dataset.id, Number(el.dataset.s), Number(el.dataset.h)));
+                case 'lo-snap': { const n = prompt('Name des Loadouts:', ''); if (n === null) return; await api('loadoutFromEquipped', el.dataset.c, n); toast('Loadout gespeichert.'); return go('loadouts'); }
+                case 'lo-apply': { const r = await action('', () => api('applyLoadout', el.dataset.id, el.dataset.c)); if (r) toast('Loadout angelegt' + (r.missing.length ? ' – fehlt: ' + r.missing.join(', ') : '') + (r.results.some(x => !x.ok) ? ' (manches konnte nicht ausgerüstet werden)' : '.')); return; }
+                case 'lo-del': if (!confirm('Loadout löschen?')) return; await api('deleteLoadout', el.dataset.id); return go('loadouts');
+                case 'lo-rename': { const l = (await api('loadouts')).find(x => x.id === el.dataset.id); const n = prompt('Neuer Name:', l.name); if (!n) return; await api('saveLoadout', { ...l, name: n }); return go('loadouts'); }
+                case 'glo-eq': await action('Spiel-Loadout angelegt.', () => api('gameLoadoutEquip', el.dataset.c, Number(el.dataset.i)), false); return;
+                case 'glo-snap': if (!confirm('Aktuelle Ausrüstung in diesen Spiel-Loadout-Platz speichern?')) return; await action('Gespeichert.', () => api('gameLoadoutSnapshot', el.dataset.c, Number(el.dataset.i), {}), false); return go('loadouts');
+                case 'glo-clear': if (!confirm('Diesen Spiel-Loadout-Platz leeren?')) return; await action('Geleert.', () => api('gameLoadoutClear', el.dataset.c, Number(el.dataset.i)), false); return go('loadouts');
+                case 'opt-run': return runOpt();
+                case 'opt-apply': {
+                    const x = S.cache.optRes.results[el.dataset.k];
+                    await action('Rüstung angelegt.', async () => {
+                        const l = await api('saveLoadout', { name: 'Optimierer (temporär)', classType: S.cache.opt.classType, items: x.items });
+                        try { return await api('applyLoadout', l.id, el.dataset.c); } finally { await api('deleteLoadout', l.id); }
+                    });
+                    return;
+                }
+                case 'opt-save': { const x = S.cache.optRes.results[el.dataset.k]; const n = prompt('Name des Loadouts:', 'Optimierer ' + x.total); if (!n) return; await api('saveLoadout', { name: n, classType: S.cache.opt.classType, items: x.items }); return toast('Gespeichert.'); }
+                case 'tag-many': { const ids = el.dataset.ids.split(',').filter(Boolean); for (const id of ids) await api('setTag', id, 'zerlegen'); S.tags = await api('tags'); toast(ids.length + ' markiert.'); return go(S.page); }
+                case 'node': return openNode(Number(el.dataset.h), false);
+                case 'vendor-char': S.cache.vendorChar = el.dataset.c; return go('vendors');
+                case 'act-char': S.cache.actChar = el.dataset.c; return go('activities');
+                case 'act-mode': S.cache.actMode = Number(el.dataset.m); return go('activities');
+                case 'pgcr': return showPgcr(el.dataset.id);
+                case 'whatdoing': return whatDoing(el.dataset.t, el.dataset.id);
+                case 'ps-go': return playerSearch();
+                case 'st-save': {
+                    await api('saveSettings', { apiKey: $('#st-key').value.trim(), clientId: $('#st-cid').value.trim(), clientSecret: $('#st-sec').value, redirect: $('#st-red').value.trim() });
+                    S.settings = await api('settings'); toast('Gespeichert.'); return PAGES.settings();
+                }
+                case 'st-clearsec': await api('saveSettings', { clearSecret: true }); return PAGES.settings();
+                case 'st-save2': await api('saveSettings', { lang: $('#st-lang').value, notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked } }); S.inv = null; S.cache = {}; toast('Gespeichert.'); return PAGES.settings();
+            }
+        } catch (err) { toast(err.message, true); }
+    });
+    document.addEventListener('change', async e => {
+        const el = e.target;
+        try {
+            if (el.dataset.act === 'tag') { await api('setTag', el.dataset.id, el.value); S.tags = await api('tags'); if (S.page === 'inventory') renderInventory(); }
+            if (el.dataset.act === 'note') { await api('setNote', el.dataset.id, el.value); S.tags = await api('tags'); toast('Notiz gespeichert.'); }
+            if (el.dataset.act === 'membership') { S.me = await api('chooseMembership', el.value); S.inv = null; toast('Plattform gewechselt.'); renderNav(); }
+        } catch (err) { toast(err.message, true); }
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'F5') { e.preventDefault(); $('#reload').click(); }
+        if (e.key === 'Escape') { closeDetail(); if (S.page === 'inventory') renderInventory(); }
+        if (e.key === 'Enter' && e.target.id === 'ps-q') playerSearch();
+        if ((e.ctrlKey || e.metaKey) && e.key === 'f' && S.page === 'inventory') { e.preventDefault(); $('#search').focus(); }
+    });
+    let st;
+    $('#search').addEventListener('input', () => { clearTimeout(st); st = setTimeout(() => { S.search = $('#search').value; if (S.page === 'inventory' && S.inv) renderInventory(); }, 150); });
+
+    /* Ziehen & Ablegen im Inventar */
+    let dragId = null;
+    document.addEventListener('dragstart', e => { const t = e.target.closest('.it[data-id]'); if (t) { dragId = t.dataset.id; e.dataTransfer.effectAllowed = 'move'; } });
+    document.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d && dragId) { e.preventDefault(); d.classList.add('drop'); } });
+    document.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('drop'); });
+    document.addEventListener('drop', e => {
+        const d = e.target.closest('[data-drop]'); if (!d || !dragId) return;
+        e.preventDefault(); d.classList.remove('drop');
+        const id = dragId; dragId = null;
+        const it = S.inv.items.find(i => i.id === id);
+        if (!it || it.owner === d.dataset.drop) return;
+        action('Verschoben.', () => api('move', id, d.dataset.drop, e.shiftKey));
+    });
+
+    /* ---------- Start ---------- */
+    (async () => {
+        try { S.settings = await api('settings'); } catch (e) { S.settings = { hasApiKey: false, loggedIn: false }; }
+        $('#ver').textContent = 'v' + (S.settings.version || '');
+        if (S.settings.loggedIn) api('me').then(m => { S.me = m; renderNav(); }).catch(() => {});
+        go(S.settings.hasApiKey ? (S.settings.startPage || 'home') : 'settings');
+    })();
+})();

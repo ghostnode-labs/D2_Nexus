@@ -1,0 +1,13 @@
+# D2 Nexus – working rules
+
+- Answer the owner in **German**; decide sensibly yourself instead of asking ("wähle immer die logische Anforderung").
+- D2 Nexus = Destiny-2 companion app by GhostNode (Electron, like VRC Nexus). Name: **D2 Nexus**.
+- No secrets in code, Git or chat: Bungie API key, OAuth client secret and tokens only in the app settings (encrypted via Electron safeStorage) or as environment variables / GitHub secrets. Never ask for passwords.
+- No npm dependencies without the owner's OK – runtime uses only Node/Electron built-ins (fetch, crypto). Dev: electron, electron-builder.
+- Tests with mocks only, never against real Bungie accounts: `npm test` (node:test). Fixtures in `tests/fixture.js`.
+- Do not copy code or design from other Destiny tools (DIM, Ishtar, Braytech, light.gg …); own implementation, own design.
+- UI texts German; README in English with "### New in X".
+- Renderer: no inline scripts (CSP), all clicks via `data-act`; IPC only through the whitelist `METHODS` in `backend/app.js`.
+- Every push to `main` runs the tests and publishes a release (`.github/workflows/release.yml`, tag `v<package.json version>`). Bump `version` for a new release; same version = files replaced.
+- Commit messages neutral.
+- Related: website `https://ghostnode-labs.dev` (repo ghostnode-labs/ghostenode), app VRC Nexus (ghostnode-labs/vrc_nexus), Discord bot (ghostnode-labs/node_discord).

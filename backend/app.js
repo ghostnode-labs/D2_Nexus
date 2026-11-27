@@ -1,0 +1,239 @@
+'use strict';
+/*
+ * D2 Nexus – Backend. Die Oberfläche ruft nur die Methoden aus METHODS auf (über IPC), nichts anderes.
+ */
+const crypto = require('crypto');
+const path = require('path');
+const { Bungie, BungieError } = require('./bungie');
+const { Manifest } = require('./manifest');
+const { D2, ARMOR_BUCKETS, ARMOR_STATS, B } = require('./d2');
+const { optimize } = require('./optimizer');
+
+const VERSION = require('../package.json').version;
+const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
+const TAGS = ['favorit', 'behalten', 'pvp', 'pve', 'zerlegen', 'archiv'];
+
+class D2NexusApp {
+    /**
+     * @param {object} o
+     * @param {string} o.dataDir
+     * @param {import('./store').Store} o.store
+     * @param {Function} [o.fetch]
+     * @param {Function} [o.log]
+     */
+    constructor({ dataDir, store, fetch, log = () => {} }) {
+        this.store = store; this.log = log; this.pendingState = null;
+        this.bungie = new Bungie({
+            config: () => this.config(),
+            tokens: { get: () => this.store.secret('tokens'), set: t => this.store.setSecret('tokens', t) },
+            fetch
+        });
+        this.manifest = new Manifest({ bungie: this.bungie, dir: path.join(dataDir, 'manifest'), lang: this.store.get('lang', 'de'), log });
+        this.d2 = new D2({ bungie: this.bungie, manifest: this.manifest, store });
+    }
+
+    config() {
+        return {
+            apiKey: this.store.get('apiKey', '') || process.env.D2N_API_KEY || '',
+            clientId: this.store.get('clientId', '') || process.env.D2N_CLIENT_ID || '',
+            clientSecret: (this.store.secret('clientSecret') || '') || process.env.D2N_CLIENT_SECRET || '',
+            redirect: this.store.get('redirect', '') || DEFAULT_REDIRECT
+        };
+    }
+
+    /* ---------- Einstellungen ---------- */
+    settings() {
+        const c = this.config();
+        return {
+            version: VERSION, apiKey: c.apiKey ? c.apiKey.slice(0, 4) + '…' + c.apiKey.slice(-4) : '', hasApiKey: !!c.apiKey,
+            clientId: c.clientId, hasSecret: !!c.clientSecret, redirect: c.redirect, lang: this.manifest.lang,
+            loggedIn: this.bungie.loggedIn(), notify: this.store.get('notify', { xur: true, reset: true, clan: false }),
+            theme: this.store.get('theme', 'nexus'), startPage: this.store.get('startPage', 'home')
+        };
+    }
+    saveSettings(s = {}) {
+        if (typeof s.apiKey === 'string' && s.apiKey && !s.apiKey.includes('…')) {
+            if (!/^[a-f0-9]{32}$/i.test(s.apiKey.trim())) throw new BungieError('Der API-Key sieht falsch aus (32 Zeichen, 0-9 und a-f).', 'bad');
+            this.store.set('apiKey', s.apiKey.trim());
+        }
+        if (typeof s.clientId === 'string') { if (s.clientId && !/^\d{1,10}$/.test(s.clientId.trim())) throw new BungieError('Die OAuth-Client-ID ist eine Zahl.', 'bad'); this.store.set('clientId', s.clientId.trim()); }
+        if (typeof s.clientSecret === 'string' && s.clientSecret.trim()) this.store.setSecret('clientSecret', s.clientSecret.trim());
+        if (s.clearSecret) this.store.setSecret('clientSecret', null);
+        if (typeof s.redirect === 'string') { const r = s.redirect.trim(); if (r && !/^https:\/\/[^\s]+$/.test(r)) throw new BungieError('Die Weiterleitungs-URL muss mit https:// beginnen.', 'bad'); this.store.set('redirect', r || null); }
+        if (typeof s.lang === 'string') { this.manifest.setLang(s.lang); this.store.set('lang', this.manifest.lang); }
+        if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan });
+        if (typeof s.theme === 'string') this.store.set('theme', s.theme.slice(0, 20));
+        if (typeof s.startPage === 'string') this.store.set('startPage', s.startPage.slice(0, 20));
+        return this.settings();
+    }
+
+    /* ---------- Anmeldung ---------- */
+    loginStart() {
+        const c = this.config();
+        if (!c.apiKey || !c.clientId) throw new BungieError('Zuerst API-Key und OAuth-Client-ID unter Einstellungen eintragen.', 'config');
+        this.pendingState = crypto.randomBytes(16).toString('hex');
+        return { url: this.bungie.authorizeUrl(this.pendingState), redirect: c.redirect, state: this.pendingState };
+    }
+    /** wird vom Hauptprozess mit der abgefangenen Weiterleitungs-URL aufgerufen */
+    async loginFinish(url) {
+        const u = new URL(url);
+        const code = u.searchParams.get('code'), state = u.searchParams.get('state');
+        if (!this.pendingState || state !== this.pendingState) throw new BungieError('Anmeldung abgebrochen (ungültiger Status) – bitte erneut versuchen.', 'auth');
+        this.pendingState = null;
+        if (!code) throw new BungieError('Bungie hat keine Freigabe erteilt.', 'auth');
+        await this.bungie.exchangeCode(code);
+        this.d2.resetSession();
+        return this.d2.me(true);
+    }
+    logout() { this.bungie.logout(); this.d2.resetSession(); return { ok: true }; }
+
+    /* ---------- eigene Loadouts (lokal) ---------- */
+    loadouts() { return this.store.get('loadouts', []); }
+    saveLoadout(l) {
+        const list = this.loadouts();
+        const clean = {
+            id: l.id && /^[a-f0-9]{12}$/.test(l.id) ? l.id : crypto.randomBytes(6).toString('hex'),
+            name: String(l.name || 'Loadout').slice(0, 60), classType: [0, 1, 2, 3].includes(Number(l.classType)) ? Number(l.classType) : 3,
+            items: (Array.isArray(l.items) ? l.items : []).filter(x => /^\d{1,20}$/.test(String(x.id))).slice(0, 20).map(x => ({ id: String(x.id), hash: Number(x.hash) || 0, name: String(x.name || '').slice(0, 80), icon: String(x.icon || '').slice(0, 200), bucket: Number(x.bucket) || 0 })),
+            notes: String(l.notes || '').slice(0, 500), updated: new Date().toISOString()
+        };
+        const i = list.findIndex(x => x.id === clean.id);
+        if (i >= 0) list[i] = clean; else list.push(clean);
+        this.store.set('loadouts', list);
+        return clean;
+    }
+    deleteLoadout(id) { this.store.set('loadouts', this.loadouts().filter(x => x.id !== id)); return { ok: true }; }
+    async loadoutFromEquipped(characterId, name) {
+        const inv = await this.d2.inventory(true);
+        const chars = await this.d2.characters();
+        const c = chars.characters.find(x => x.id === characterId);
+        if (!c) throw new BungieError('Unbekannter Charakter.', 'bad');
+        const keep = [B.kinetic, B.energy, B.power, ...ARMOR_BUCKETS, B.subclass, B.ghost];
+        const items = inv.items.filter(i => i.owner === characterId && i.equipped && keep.includes(i.bucket));
+        return this.saveLoadout({ name: name || (c.className + ' ' + new Date().toLocaleDateString('de-DE')), classType: c.classType, items });
+    }
+    async applyLoadout(id, characterId) {
+        const l = this.loadouts().find(x => x.id === id);
+        if (!l) throw new BungieError('Loadout nicht gefunden.', 'notfound');
+        const inv = await this.d2.inventory(true);
+        const have = new Set(inv.items.map(i => i.id));
+        const ids = l.items.map(i => i.id).filter(i => have.has(i));
+        const missing = l.items.filter(i => !have.has(i.id)).map(i => i.name);
+        const r = ids.length ? await this.d2.equipMany(ids, characterId) : { results: [] };
+        return { ...r, missing };
+    }
+
+    /* ---------- Tags & Notizen ---------- */
+    tags() { return { tags: this.store.get('tags', {}), notes: this.store.get('notes', {}), list: TAGS }; }
+    setTag(itemId, tag) {
+        if (!/^\d{1,20}$/.test(String(itemId))) throw new BungieError('Ungültiger Gegenstand.', 'bad');
+        const t = { ...this.store.get('tags', {}) };
+        if (tag && TAGS.includes(tag)) t[itemId] = tag; else delete t[itemId];
+        this.store.set('tags', t); return { ok: true };
+    }
+    setNote(itemId, note) {
+        if (!/^\d{1,20}$/.test(String(itemId))) throw new BungieError('Ungültiger Gegenstand.', 'bad');
+        const n = { ...this.store.get('notes', {}) };
+        if (note && String(note).trim()) n[itemId] = String(note).trim().slice(0, 300); else delete n[itemId];
+        this.store.set('notes', n); return { ok: true };
+    }
+
+    /* ---------- Optimierer ---------- */
+    async optimize(o = {}) {
+        const inv = await this.d2.inventory();
+        const classType = Number(o.classType);
+        const slots = ARMOR_BUCKETS.map(b => inv.items.filter(i => i.bucket === b && i.stats && (i.classType === classType || i.classType === 3) && (!o.onlyCharacter || i.owner === o.onlyCharacter || i.owner === 'vault'))
+            .map(i => ({ id: i.id, hash: i.hash, exotic: i.exotic, v: ARMOR_STATS.map(h => i.stats[h] || 0) })));
+        const r = optimize(slots, {
+            min: Array.isArray(o.min) ? o.min.map(x => Math.max(0, Number(x) || 0)) : undefined,
+            weight: Array.isArray(o.weight) ? o.weight.map(x => Math.max(0, Number(x) || 0)) : undefined,
+            cap: Number(o.cap) || 200, bonus: Number(o.bonus) || 0,
+            exotic: o.exotic === -1 || o.exotic === '-1' ? -1 : (Number(o.exotic) || null), limit: 30
+        });
+        const byId = new Map(inv.items.map(i => [i.id, i]));
+        r.results = r.results.map(x => ({ ...x, items: x.items.map(id => { const i = byId.get(id); return { id, name: i.name, icon: i.icon, exotic: i.exotic, owner: i.owner, bucket: i.bucket, stats: ARMOR_STATS.map(h => i.stats[h] || 0) }; }) }));
+        r.exotics = [...new Map(inv.items.filter(i => i.exotic && ARMOR_BUCKETS.includes(i.bucket) && (i.classType === classType)).map(i => [i.hash, { hash: i.hash, name: i.name, icon: i.icon }])).values()];
+        r.statNames = inv.statNames; r.armorStats = ARMOR_STATS;
+        return r;
+    }
+
+    /* ---------- Übersicht (Startseite) ---------- */
+    async home() {
+        const out = { loggedIn: this.bungie.loggedIn() };
+        const jobs = [
+            ['milestones', () => this.d2.milestones()],
+            ['news', () => this.d2.news(0)],
+            ['alerts', () => this.d2.alerts()]
+        ];
+        if (out.loggedIn) jobs.push(['profile', () => this.d2.characters(true)], ['season', () => this.d2.season()]);
+        await Promise.all(jobs.map(async ([k, f]) => { try { out[k] = await f(); } catch (e) { out[k] = { error: e.message }; } }));
+        return out;
+    }
+
+    /** Xûr: öffentliche Händler, Vendor-Hash 2190858386 */
+    async xur() {
+        const v = await this.d2.publicVendors();
+        const x = v.vendors.find(x => x.hash === 2190858386);
+        return { here: !!(x && x.sales.length), vendor: x || null };
+    }
+}
+
+/** erlaubte Aufrufe aus der Oberfläche: Name → (app, args) => Promise */
+const METHODS = Object.assign(Object.create(null), {
+    settings: a => a.settings(),
+    saveSettings: (a, s) => a.saveSettings(s),
+    loginStart: a => a.loginStart(),
+    logout: a => a.logout(),
+    me: a => a.d2.me(),
+    chooseMembership: (a, id) => a.d2.chooseMembership(id),
+    home: a => a.home(),
+    characters: (a, force) => a.d2.characters(!!force),
+    inventory: (a, force) => a.d2.inventory(!!force),
+    move: (a, id, target, equip) => a.d2.move(String(id), String(target), { equip: !!equip }),
+    equip: (a, id, cid) => a.d2.equip(String(id), String(cid)),
+    lock: (a, id, state) => a.d2.lock(String(id), !!state),
+    track: (a, id, state) => a.d2.track(String(id), !!state),
+    pullPostmaster: (a, cid) => a.d2.pullPostmaster(String(cid)),
+    plugOptions: (a, id) => a.d2.plugOptions(String(id)),
+    insertPlug: (a, id, idx, hash) => a.d2.insertPlug(String(id), idx, hash),
+    itemDetail: (a, h) => a.d2.itemDetail(h),
+    loadouts: a => a.loadouts(),
+    saveLoadout: (a, l) => a.saveLoadout(l || {}),
+    deleteLoadout: (a, id) => a.deleteLoadout(String(id)),
+    loadoutFromEquipped: (a, cid, name) => a.loadoutFromEquipped(String(cid), name),
+    applyLoadout: (a, id, cid) => a.applyLoadout(String(id), String(cid)),
+    gameLoadouts: a => a.d2.gameLoadouts(),
+    gameLoadoutEquip: (a, cid, i) => a.d2.gameLoadoutEquip(String(cid), i),
+    gameLoadoutSnapshot: (a, cid, i, ids) => a.d2.gameLoadoutSnapshot(String(cid), i, ids || {}),
+    gameLoadoutClear: (a, cid, i) => a.d2.gameLoadoutClear(String(cid), i),
+    gameLoadoutRename: (a, cid, i, ids) => a.d2.gameLoadoutRename(String(cid), i, ids || {}),
+    tags: a => a.tags(),
+    setTag: (a, id, t) => a.setTag(id, t),
+    setNote: (a, id, n) => a.setNote(id, n),
+    optimize: (a, o) => a.optimize(o || {}),
+    vendors: (a, cid) => a.d2.vendors(cid ? String(cid) : ''),
+    publicVendors: a => a.d2.publicVendors(),
+    xur: a => a.xur(),
+    milestones: a => a.d2.milestones(),
+    records: a => a.d2.records(),
+    node: (a, h) => a.d2.node(Number(h)),
+    clan: a => a.d2.clan(),
+    friends: a => a.d2.friends(),
+    searchPlayer: (a, q) => a.d2.searchPlayer(q),
+    playerActivity: (a, t, id) => a.d2.playerActivity(t, String(id)),
+    activities: (a, cid, o) => a.d2.activities(cid ? String(cid) : '', o || {}),
+    pgcr: (a, id) => a.d2.pgcr(String(id)),
+    stats: a => a.d2.stats(),
+    season: a => a.d2.season(),
+    news: (a, p) => a.d2.news(p),
+    alerts: a => a.d2.alerts()
+});
+
+async function call(app, name, args = []) {
+    const f = typeof name === 'string' && Object.prototype.hasOwnProperty.call(METHODS, name) ? METHODS[name] : null;
+    if (typeof f !== 'function') return { ok: false, error: 'Unbekannte Funktion.' };
+    try { return { ok: true, data: await f(app, ...(Array.isArray(args) ? args : [])) }; }
+    catch (e) { return { ok: false, error: e.message || String(e), code: e.code === undefined ? null : e.code }; }
+}
+
+module.exports = { D2NexusApp, METHODS, call, DEFAULT_REDIRECT };

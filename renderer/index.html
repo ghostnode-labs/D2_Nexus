@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://www.bungie.net data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+<title>D2 Nexus</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand"><span>D2</span><b>NEXUS</b><small>GHOSTNODE</small></div>
+    <div id="me" class="me"></div>
+    <nav id="nav"></nav>
+    <div class="side-foot"><span id="ver"></span></div>
+  </aside>
+  <main>
+    <header id="top">
+      <div><div class="crumb" id="crumb">D2 NEXUS</div><h1 id="title">Übersicht</h1></div>
+      <div class="top-right"><input id="search" type="search" placeholder="Suchen … (z. B. is:exotic power:>2000)" autocomplete="off"><button id="reload" class="btn ghost" title="Neu laden (F5)">⟳</button></div>
+    </header>
+    <section id="view"></section>
+  </main>
+  <aside id="detail" hidden></aside>
+</div>
+<div id="toast"></div>
+<script src="filter.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

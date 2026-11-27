@@ -1,0 +1,89 @@
+name: D2 Nexus – Tests & Release
+
+# Jeder Push auf main: Tests, dann Windows- und Linux-Build und GitHub-Release „v<package.json version>“.
+# Gleiche Version = Dateien im Release werden ersetzt. Neue Version = package.json „version“ erhöhen.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tests (ohne Electron)
+        run: npm test
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Windows bauen (Setup + portabel)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win portable nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win
+          path: dist/*.exe
+          retention-days: 2
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Linux bauen (AppImage + tar.gz)
+        run: npx electron-builder --linux AppImage tar.gz --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+          retention-days: 2
+
+  release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: GitHub-Release anlegen / aktualisieren
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          TAG="v$VER"
+          NOTES=$(printf '%s\n' "## D2 Nexus $VER" "" \
+            "| File | What for |" "|---|---|" \
+            "| D2-Nexus-$VER-Setup.exe | Windows installer |" \
+            "| D2-Nexus-$VER-portable.exe | Windows portable (no install) |" \
+            "| D2-Nexus-$VER-linux-x86_64.AppImage | Linux / Steam Deck (chmod +x, then start) |" \
+            "| D2-Nexus-$VER-linux-x64.tar.gz | Linux (unpack anywhere) |" "" \
+            "Unsigned: Windows SmartScreen → “More info” → “Run anyway”." "" \
+            "First start: create your own Bungie application (see README) and enter API key + OAuth client ID in Settings." "" \
+            "Build: ${GITHUB_SHA:0:7} · $(date -u '+%Y-%m-%d %H:%M') UTC")
+          gh release view "$TAG" -R "$REPO" > /dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --target "$GITHUB_SHA" --title "D2 Nexus $VER" --notes "$NOTES"
+          gh release upload "$TAG" -R "$REPO" --clobber out/*
+          gh release edit "$TAG" -R "$REPO" --notes "$NOTES"
