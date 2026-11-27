@@ -519,3 +519,13 @@ test('0.7.1: News-Bilder (auch Mobil-Bild als Ersatz) und CSP erlaubt den Bild-S
     assert.ok(csp.includes('https://images.contentstack.io') && csp.includes('https://www.bungie.net'));
     assert.ok(!/img-src[^;]*\*(?!\.)/.test(csp), 'kein Platzhalter für alle Server');
 });
+
+test('0.7.2: Abzeichen anderer Hüter (zuletzt gespielter Charakter), nur gültige IDs', async () => {
+    const { app } = appWithMock([[/Profile\/4611686018400000001\/\?components=200$/, () => res(ok({ characters: { data: {
+        a: { characterId: 'a', dateLastPlayed: '2026-11-01T00:00:00Z', emblemPath: '/old.jpg', emblemBackgroundPath: '/old_bg.jpg' },
+        b: { characterId: 'b', dateLastPlayed: '2026-11-27T00:00:00Z', emblemPath: '/new.jpg', emblemBackgroundPath: '/new_bg.jpg' } } } }))]]);
+    const r = await call(app, 'playerEmblem', [3, '4611686018400000001']);
+    assert.deepStrictEqual(r.data, { emblem: '/new.jpg', emblemBg: '/new_bg.jpg' });
+    assert.strictEqual((await call(app, 'playerEmblem', [3, '../x'])).ok, false);
+    assert.strictEqual((await call(app, 'playerEmblem', [0, '1'])).ok, false);
+});

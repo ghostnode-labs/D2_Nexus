@@ -385,8 +385,16 @@ class D2 {
         let cur = null;
         for (const [cid, a] of Object.entries(acts)) if (a.currentActivityHash && (!cur || a.dateActivityStarted > cur.since)) cur = { cid, hash: a.currentActivityHash, since: a.dateActivityStarted };
         if (cur) { const d = await this.m.get('DestinyActivityDefinition', cur.hash).catch(() => null); cur.name = d ? d.n : ''; }
-        const chars = Object.values(r.characters && r.characters.data || {}).map(c => ({ id: c.characterId, classType: c.classType, light: c.light, emblem: c.emblemPath, lastPlayed: c.dateLastPlayed }));
-        return { name: r.profile && r.profile.data && r.profile.data.userInfo ? r.profile.data.userInfo.bungieGlobalDisplayName : '', characters: chars, activity: cur };
+        const chars = Object.values(r.characters && r.characters.data || {}).map(c => ({ id: c.characterId, classType: c.classType, light: c.light, emblem: c.emblemPath, emblemBg: c.emblemBackgroundPath, lastPlayed: c.dateLastPlayed }))
+            .sort((x, y) => String(y.lastPlayed).localeCompare(String(x.lastPlayed)));
+        return { name: r.profile && r.profile.data && r.profile.data.userInfo ? r.profile.data.userInfo.bungieGlobalDisplayName : '', characters: chars, activity: cur,
+            emblem: chars[0] ? chars[0].emblem || '' : '', emblemBg: chars[0] ? chars[0].emblemBg || '' : '' };
+    }
+    /** nur das Abzeichen des zuletzt gespielten Charakters (für Freundesliste / Clan) */
+    async playerEmblem(membershipType, membershipId) {
+        const r = await this.b.req(`/Destiny2/${Number(membershipType)}/Profile/${encodeURIComponent(membershipId)}/?components=200`);
+        const c = Object.values(r.characters && r.characters.data || {}).sort((x, y) => String(y.dateLastPlayed).localeCompare(String(x.dateLastPlayed)))[0];
+        return { emblem: c ? c.emblemPath || '' : '', emblemBg: c ? c.emblemBackgroundPath || '' : '' };
     }
     async friends() {
         const r = await this.b.req('/Social/Friends/', { auth: true });

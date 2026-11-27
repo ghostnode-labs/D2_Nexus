@@ -201,7 +201,13 @@ body.has-tb #tb span::before { content: '◆ '; color: var(--cyan); }
 .soc-list { flex: 1; overflow: auto; padding: 0 6px 10px; }
 .soc-sec { font-size: .64rem; letter-spacing: .16em; color: var(--muted); padding: 10px 6px 4px; text-transform: uppercase; }
 .pp { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 6px; cursor: pointer; }
-.pp:hover { background: rgba(255, 255, 255, .04); }
+.pp:hover { background-color: rgba(255, 255, 255, .04); }
+/* Abzeichen in Freundesliste, Clan und Freunde-Seite */
+.emb-w { position: relative; flex: 0 0 auto; display: inline-block; line-height: 0; }
+.emb-w .emb { border-radius: 3px; display: inline-block; background: #1a2230 center/cover; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.emb-w .dot { position: absolute; right: -3px; bottom: -3px; box-shadow: 0 0 0 2px var(--bg2); }
+.pp.has-emb, .li[style*="background-image"] { background-size: cover; background-position: left center; background-repeat: no-repeat; }
+.pp.has-emb:hover { filter: brightness(1.15); }
 .pp .grow { flex: 1; min-width: 0; }
 .pp .n { font-size: .84rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp .s { font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
