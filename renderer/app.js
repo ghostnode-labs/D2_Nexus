@@ -69,9 +69,18 @@
     function renderNav() {
         $('#nav').innerHTML = NAV.map(([sec, items]) => '<div class="nav-sec">' + esc(sec) + '</div>' + items.map(([k, ic, n]) => '<div class="nav-i' + (S.page === k ? ' on' : '') + '" data-act="go" data-p="' + k + '" data-tip="' + esc(NAV_TIPS[k] || '') + '"><span class="ic">' + ic + '</span>' + esc(n) + '</div>').join('')).join('');
         const m = S.me;
-        $('#me').innerHTML = m ? '<div class="acc">' + (m.avatar ? '<img src="' + esc(img(m.avatar)) + '" alt="">' : '') + '<div><div class="n">' + esc(m.displayName) + '</div><div class="s">' + esc(m.bungieName) + '</div></div></div>'
+        const em = S.emblem;
+        $('#me').classList.toggle('has-emblem', !!(m && em && em.bg));
+        $('#me').style.backgroundImage = m && em && em.bg ? 'url(\'' + img(em.bg).replace(/'/g, '') + '\')' : '';
+        $('#me').innerHTML = m ? '<div class="acc">' + (em && em.icon ? '<img src="' + esc(img(em.icon)) + '" alt="" title="' + esc(em.name || 'Abzeichen') + '">' : m.avatar ? '<img src="' + esc(img(m.avatar)) + '" alt="">' : '') + '<div><div class="n">' + esc(m.displayName) + '</div><div class="s">' + esc(m.bungieName) + '</div></div></div>'
             : (S.settings && S.settings.hasApiKey ? '<button class="btn" data-act="login" style="width:100%">Mit Bungie anmelden</button>' : '<div class="s muted small">Noch nicht eingerichtet</div>');
     }
+    /** Abzeichen des zuletzt gespielten Charakters = Profilbild + Banner */
+    function setEmblem(ch) {
+        const c = ch && ch.characters && ch.characters[0];
+        S.emblem = c && c.emblem ? { icon: c.emblem, bg: c.emblemBg, color: c.emblemColor, name: c.className } : null;
+    }
+    const newsFallback = () => S.emblem && S.emblem.bg ? ', url(\'' + img(S.emblem.bg).replace(/'/g, '') + '\')' : '';
     const NAV_TIPS = {
         home: 'Charaktere, Konto, Woche und News auf einen Blick', inventory: 'Alle Waffen & Rüstungen – ziehen zum Verschieben, Shift zum Ausrüsten',
         loadouts: 'Eigene und Spiel-Loadouts, Zufalls-Loadout 🎲', optimizer: 'Beste Rüstungs-Kombination für deine Wunschwerte',
@@ -99,7 +108,7 @@
         if (!S.settings.hasApiKey) return PAGES.settings(true);
         loading();
         const h = await api('home');
-        if (h.profile && !h.profile.error) { S.chars = h.profile; S.me = h.profile.account; renderNav(); }
+        if (h.profile && !h.profile.error) { S.chars = h.profile; S.me = h.profile.account; setEmblem(h.profile); renderNav(); }
         let out = '';
         if (h.alerts && h.alerts.alerts && h.alerts.alerts.length) out += '<div class="panel" style="margin-bottom:14px;border-color:var(--warn)"><div class="ptitle">// Hinweise von Bungie</div>' + h.alerts.alerts.map(a => '<div>' + esc(a.html.replace(/<[^>]+>/g, '')) + '</div>').join('') + '</div>';
         if (h.profile && !h.profile.error) out += charsHtml(h.profile.characters, false);
@@ -132,7 +141,7 @@
     /* ---------- Inventar ---------- */
     async function loadInv(force) {
         const [chars, inv, tags] = await Promise.all([api('characters', !!force), api('inventory', !!force), api('tags')]);
-        S.chars = chars; S.me = chars.account; S.inv = inv; S.tags = tags; renderNav();
+        S.chars = chars; S.me = chars.account; S.inv = inv; S.tags = tags; setEmblem(chars); renderNav();
     }
     function itemTile(i, opts = {}) {
         const tag = S.tags.tags[i.id];
@@ -674,7 +683,7 @@
     PAGES.news = async () => {
         loading();
         const r = await api('news', 0);
-        view('<div class="grid">' + r.articles.map(n => '<div class="card" style="cursor:pointer" data-act="open" data-url="' + esc(n.link) + '"><div class="img" style="background-image:url(\'' + esc(img(n.image)) + '\')"></div><div class="body"><b>' + esc(n.title) + '</b><div class="muted small">' + esc(dt(n.date)) + '</div><div class="small" style="margin-top:6px">' + esc(n.desc) + '</div></div></div>').join('') + '</div>');
+        view('<div class="grid">' + r.articles.map(n => '<div class="card" style="cursor:pointer" data-act="open" data-url="' + esc(n.link) + '"><div class="img news-img" style="background-image:' + (n.image ? 'url(\'' + esc(img(n.image)) + '\')' : 'none') + esc(newsFallback()) + '"></div><div class="body"><b>' + esc(n.title) + '</b><div class="muted small">' + esc(dt(n.date)) + '</div><div class="small" style="margin-top:6px">' + esc(n.desc) + '</div></div></div>').join('') + '</div>');
     };
 
     /* ---------- Einstellungen (Tabs wie bei VRC Nexus) ---------- */
@@ -786,9 +795,9 @@
                 case 'login': {
                     const r = await window.d2.login();
                     if (!r.ok) return toast(r.error, true);
-                    S.me = r.data; S.settings = await api('settings'); renderSocial(); loadPeople(); loadPlugins(); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
+                    S.me = r.data; S.settings = await api('settings'); renderSocial(); loadPeople(); loadPlugins(); api('characters').then(ch => { setEmblem(ch); renderNav(); }).catch(() => {}); toast('Angemeldet als ' + (r.data.bungieName || r.data.displayName)); S.inv = null; return go(S.page === 'settings' ? 'home' : S.page);
                 }
-                case 'logout': await api('logout'); S.me = null; S.inv = null; S.chars = null; SOC.people = null; SOC.chans = null; SOC.chan = null; S.settings = await api('settings'); renderSocial(); toast('Abgemeldet.'); return go('settings');
+                case 'logout': await api('logout'); S.me = null; S.emblem = null; S.inv = null; S.chars = null; SOC.people = null; SOC.chans = null; SOC.chan = null; S.settings = await api('settings'); renderSocial(); toast('Abgemeldet.'); return go('settings');
                 case 'item': return openItem(el.dataset.id);
                 case 'close': closeDetail(); if (S.page === 'inventory') renderInventory(); return;
                 case 'move': return action('Verschoben.', () => api('move', el.dataset.id, el.dataset.t, false));
@@ -1081,7 +1090,7 @@
         setupRefresh();
         ghostSay(false); setInterval(() => ghostSay(true), 60000);
         setInterval(() => document.querySelectorAll('[data-count]').forEach(el => { el.textContent = until(el.dataset.count); }), 30000);
-        if (S.settings.loggedIn) api('me').then(m => { S.me = m; renderNav(); }).catch(() => {});
+        if (S.settings.loggedIn) api('me').then(m => { S.me = m; renderNav(); return api('characters'); }).then(ch => { if (ch) { setEmblem(ch); renderNav(); } }).catch(() => {});
         go(S.settings.hasApiKey ? (S.settings.startPage || 'home') : 'settings');
     })();
 })();

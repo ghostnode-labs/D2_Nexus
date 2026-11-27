@@ -456,7 +456,7 @@ class D2 {
     /* ---------- News & Hinweise ---------- */
     async news(page = 0) {
         const r = await this.b.req('/Content/Rss/NewsArticles/' + (Number(page) || 0) + '/?includebody=false');
-        return { articles: (r.NewsArticles || []).map(n => ({ title: n.Title, link: n.Link && n.Link.startsWith('http') ? n.Link : 'https://www.bungie.net' + (n.Link || ''), date: n.PubDate, image: n.ImagePath, desc: n.Description })), next: r.NextPaginationToken || null };
+        return { articles: (r.NewsArticles || []).map(n => ({ title: n.Title, link: n.Link && n.Link.startsWith('http') ? n.Link : 'https://www.bungie.net' + (n.Link || ''), date: n.PubDate, image: n.ImagePath || n.OptionalMobileImagePath || '', desc: n.Description })), next: r.NextPaginationToken || null };
     }
     async alerts() {
         const r = await this.b.req('/GlobalAlerts/');

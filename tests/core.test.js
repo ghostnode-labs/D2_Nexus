@@ -508,3 +508,14 @@ test('0.7: Plugin-IPC – alte Methoden weg, neue erreichbar', async () => {
     assert.strictEqual((await call(app, 'gnStatus')).data.connected, false);
     assert.strictEqual((await call(app, 'plug', ['remove', { id: '../x' }])).ok, false);
 });
+
+test('0.7.1: News-Bilder (auch Mobil-Bild als Ersatz) und CSP erlaubt den Bild-Server von Bungie', async () => {
+    const { app } = appWithMock([[/NewsArticles/, () => res(ok({ NewsArticles: [
+        { Title: 'A', Link: '/7/de/News/Article/a', PubDate: '2026-11-27', ImagePath: 'https://images.contentstack.io/v3/assets/x/a.jpg', Description: 'x' },
+        { Title: 'B', Link: 'https://www.bungie.net/b', PubDate: '2026-11-26', ImagePath: '', OptionalMobileImagePath: 'https://images.contentstack.io/v3/assets/x/b.jpg', Description: 'y' }] }))]]);
+    const n = await app.d2.news(0);
+    assert.deepStrictEqual(n.articles.map(a => a.image), ['https://images.contentstack.io/v3/assets/x/a.jpg', 'https://images.contentstack.io/v3/assets/x/b.jpg']);
+    const csp = fs.readFileSync(path.join(__dirname, '../renderer/index.html'), 'utf8').match(/img-src ([^;]+)/)[1];
+    assert.ok(csp.includes('https://images.contentstack.io') && csp.includes('https://www.bungie.net'));
+    assert.ok(!/img-src[^;]*\*(?!\.)/.test(csp), 'kein Platzhalter für alle Server');
+});

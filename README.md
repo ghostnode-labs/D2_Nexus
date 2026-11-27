@@ -6,6 +6,11 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.7.1
+
+- **News images are back.** Bungie now serves news images from `images.contentstack.io`, which the app's content security policy blocked. That host is now allowed (images only). If an article has no image, its card shows your emblem instead.
+- **Your emblem as profile picture and banner**: the account box at the top left shows the emblem of your most recently played character as the picture, with the emblem background as a banner behind it.
+
 ### New in 0.7.0
 
 - **Shared plugin system with VRC Nexus**: D2 Nexus now uses the same `.nxp` plugin format as VRC Nexus.
