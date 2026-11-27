@@ -298,3 +298,30 @@ body.has-tb #tb span::before { content: '◆ '; color: var(--cyan); }
 .db-it.t6 { border-left: 3px solid var(--exotic); } .db-it.t5 { border-left: 3px solid var(--legendary); }
 .db-it .n { font-weight: 600; }
 .prof-it { border-radius: 4px; padding: 2px; transition: background .15s; } .prof-it:hover { background: rgba(56, 213, 230, .08); }
+
+/* ---------- 0.10: neue Seiten ---------- */
+.items .it.missing, .it.missing { filter: grayscale(1); opacity: .35; }
+.tag.new { background: rgba(206, 174, 51, .18); color: var(--gold); font-weight: 600; }
+.brow { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 8px; align-items: center; margin: 5px 0; font-size: .82rem; }
+.brow .bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brow > .muted { grid-column: 2 / -1; margin-top: -4px; }
+table.cmp th { vertical-align: top; min-width: 170px; text-transform: none; letter-spacing: 0; }
+.cmp-v { display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center; }
+.cmp-v b { text-align: right; }
+.cmp-v.best b { color: var(--gold); }
+.cmp-v.best .bar > i { background: var(--gold); }
+.pk-i { position: relative; }
+.pk-on { position: absolute; right: 2px; bottom: 0; color: var(--cyan); font-size: .7rem; text-shadow: 0 0 3px #000; }
+.pw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.pw-s { display: flex; gap: 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.pw-s > div:last-child { min-width: 0; overflow: hidden; }
+.pw-s .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-s.low { border-color: var(--bad); }
+.pw-s.low b { color: var(--bad); }
+.pal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; z-index: 70; }
+.pal { width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--cyan); border-radius: var(--radius); padding: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+.pal input { width: 100%; font-size: 1rem; }
+.pal-i { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.pal-i .muted { margin-left: auto; }
+.pal-i:hover, .pal-i.on { background: var(--cyan-bg); }
+.it.coll-only { opacity: .75; }

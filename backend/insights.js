@@ -350,7 +350,7 @@ function maxPower(invItems, chars) {
         const slots = GEAR_SLOTS.map(b => {
             const best = invItems.filter(i => i.bucket === b && i.power && i.id && (WEAPON_BUCKETS.includes(b) || i.classType === c.classType || i.classType === 3))
                 .sort((x, y) => y.power - x.power)[0];
-            return { bucket: b, id: best ? best.id : '', name: best ? best.name : '', icon: best ? best.icon : '', power: best ? best.power : 0, owner: best ? best.owner : '' };
+            return { bucket: b, id: best ? best.id : '', hash: best ? best.hash : 0, tier: best ? best.tier : 0, name: best ? best.name : '', icon: best ? best.icon : '', power: best ? best.power : 0, owner: best ? best.owner : '' };
         });
         const filled = slots.filter(s => s.power);
         const avg = filled.length === slots.length ? filled.reduce((s, x) => s + x.power, 0) / slots.length : 0;

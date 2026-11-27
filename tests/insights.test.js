@@ -268,3 +268,28 @@ test('App: Xûr-Angebote mit Besitz-Markierung, Waffen-Nutzung, Aktivitäten-Aus
     const csv = await call(app, 'exportActivitiesCsv', ['c1']);
     assert.ok(csv.data.includes('Gläserne Kammer'));
 });
+
+test('App: Triumphe, Sammlungs-Lücken, Ruf, Vergleich, Aufträge mit Attrappen-Konto', async () => {
+    const recs = { profileRecords: { data: { records: { 5: { state: 4, objectives: [{ objectiveHash: 9, progress: 8, completionValue: 10 }] } } } }, profileCollectibles: { data: { collectibles: { 1: { state: 1 } } } } };
+    const { app } = appWithMock([
+        [/components=700,800,900/, () => res(ok(recs))],
+        [/Character\/c1\/Vendors/, () => res(ok({ vendors: { data: { 2190858386: { enabled: true, progression: { progressionHash: 3, level: 2, progressToNextLevel: 10, nextLevelAt: 100, currentResetCount: 1 } } } }, sales: { data: {} } }))]
+    ]);
+    const n = await call(app, 'nearRecords', [{ min: 0.5 }]);
+    assert.ok(n.ok, n.error);
+    assert.deepStrictEqual(n.data.near.map(x => [x.name, x.pct, x.objectives[0].name]), [['Gegner-Jäger', 80, 'Gegner besiegt']]);
+    const g = await call(app, 'collectionGaps', [{ kind: 'all' }]);
+    assert.strictEqual(g.data.groups[0].source, 'Raid');
+    assert.strictEqual(g.data.groups[0].items[0].item, 101);
+    const r = await call(app, 'reputations', ['c1']);
+    assert.deepStrictEqual(r.data.reputations.map(x => [x.vendor, x.name, x.level, x.steps, x.resets]), [['Xûr', 'Vorhut-Ruf', 2, 3, 1]]);
+    const c = await call(app, 'compare', [[{ id: '1002' }, { hash: 100 }, { hash: 999999 }]]);
+    assert.ok(c.ok, c.error);
+    assert.deepStrictEqual(c.data.items.map(i => i.name), ['Fatebringer', 'Gjallarhorn']);
+    const p = await call(app, 'pursuits');
+    assert.ok(p.ok, p.error);
+    assert.strictEqual(p.data.characters.length, 2);
+    const ex = await call(app, 'exotics');
+    assert.ok(ex.ok, ex.error);
+    assert.strictEqual(ex.data.classes.length, 3);
+});

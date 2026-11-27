@@ -27,7 +27,10 @@ const MANIFEST = {
     DestinyMilestoneDefinition: { 55: { displayProperties: { name: 'Raid der Woche' }, milestoneType: 3 } },
     DestinyActivityDefinition: { 77: { displayProperties: { name: 'Gläserne Kammer' }, pgcrImage: '/vog.jpg', directActivityModeType: 4 }, 78: { displayProperties: { name: 'Gläserne Kammer: Meister' }, directActivityModeType: 4 }, 79: { displayProperties: { name: 'Grube der Ketzerei' }, directActivityModeType: 82 }, 80: { displayProperties: { name: 'Strike' }, directActivityModeType: 3 } },
     DestinyVendorDefinition: { 2190858386: { displayProperties: { name: 'Xûr', subtitle: 'Agent der Neun' } } },
-    DestinyRecordDefinition: {}
+    DestinyRecordDefinition: { 5: { displayProperties: { name: 'Gegner-Jäger' }, completionInfo: { ScoreValue: 10 } } },
+    DestinyObjectiveDefinition: { 9: { progressDescription: 'Gegner besiegt', completionValue: 10 } },
+    DestinyCollectibleDefinition: { 1: { displayProperties: { name: 'Fatebringer', icon: '/f.png' }, itemHash: 101, sourceString: 'Quelle: Raid' } },
+    DestinyProgressionDefinition: { 3: { displayProperties: { name: 'Vorhut-Ruf' }, steps: [{}, {}, {}] } }
 };
 function appWithMock(extraRoutes = []) {
     const dir = tmp();
