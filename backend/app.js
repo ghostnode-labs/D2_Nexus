@@ -8,6 +8,7 @@ const { Bungie, BungieError } = require('./bungie');
 const { Manifest } = require('./manifest');
 const { D2, ARMOR_BUCKETS, ARMOR_STATS, B } = require('./d2');
 const { optimize } = require('./optimizer');
+const { Updater } = require('./updater');
 
 const VERSION = require('../package.json').version;
 const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
@@ -21,13 +22,15 @@ class D2NexusApp {
      * @param {Function} [o.fetch]
      * @param {Function} [o.log]
      */
-    constructor({ dataDir, store, fetch, log = () => {} }) {
-        this.store = store; this.log = log; this.pendingState = null;
+    constructor({ dataDir, store, fetch, log = () => {}, host = {} }) {
+        this.store = store; this.log = log; this.pendingState = null; this.host = host;
+        this.updater = new Updater({ store, fetch, host });
         this.bungie = new Bungie({
             config: () => this.config(),
             tokens: { get: () => this.store.secret('tokens'), set: t => this.store.setSecret('tokens', t) },
             fetch
         });
+        this.dataDir = dataDir;
         this.manifest = new Manifest({ bungie: this.bungie, dir: path.join(dataDir, 'manifest'), lang: this.store.get('lang', 'de'), log });
         this.d2 = new D2({ bungie: this.bungie, manifest: this.manifest, store });
     }
@@ -48,7 +51,8 @@ class D2NexusApp {
             version: VERSION, apiKey: c.apiKey ? c.apiKey.slice(0, 4) + '…' + c.apiKey.slice(-4) : '', hasApiKey: !!c.apiKey,
             clientId: c.clientId, hasSecret: !!c.clientSecret, redirect: c.redirect, lang: this.manifest.lang,
             loggedIn: this.bungie.loggedIn(), notify: this.store.get('notify', { xur: true, reset: true, clan: false }),
-            theme: this.store.get('theme', 'nexus'), startPage: this.store.get('startPage', 'home')
+            theme: this.store.get('theme', 'nexus'), startPage: this.store.get('startPage', 'home'),
+            system: this.system(), update: this.updater.status()
         };
     }
     saveSettings(s = {}) {
@@ -65,6 +69,22 @@ class D2NexusApp {
         if (typeof s.theme === 'string') this.store.set('theme', s.theme.slice(0, 20));
         if (typeof s.startPage === 'string') this.store.set('startPage', s.startPage.slice(0, 20));
         return this.settings();
+    }
+
+    /* ---------- System (wie bei VRC Nexus) ---------- */
+    system() {
+        return {
+            autostart: !!this.store.get('sys.autostart', false), tray: this.store.get('sys.tray', true) !== false, startMin: !!this.store.get('sys.startMin', false),
+            hover: this.store.get('sys.hover', true) !== false, hoverDelay: Math.min(1500, Math.max(0, Number(this.store.get('sys.hoverDelay', 250)) || 0)),
+            refresh: Math.min(30, Math.max(0, Number(this.store.get('sys.refresh', 0)) || 0)), dataDir: this.dataDir || ''
+        };
+    }
+    saveSystem(o = {}) {
+        for (const k of ['autostart', 'tray', 'startMin', 'hover']) if (typeof o[k] === 'boolean') this.store.set('sys.' + k, o[k]);
+        if (o.hoverDelay !== undefined) this.store.set('sys.hoverDelay', Math.min(1500, Math.max(0, Number(o.hoverDelay) || 0)));
+        if (o.refresh !== undefined) this.store.set('sys.refresh', Math.min(30, Math.max(0, Number(o.refresh) || 0)));
+        if (this.host.applySystem) this.host.applySystem(this.system());
+        return this.system();
     }
 
     /* ---------- Anmeldung ---------- */
@@ -276,7 +296,15 @@ const METHODS = Object.assign(Object.create(null), {
     checklist: a => a.checklist(),
     saveChecklist: (a, o) => a.saveChecklist(o || {}),
     exportCsv: a => a.exportCsv(),
-    imageData: (a, p) => a.imageData(p)
+    imageData: (a, p) => a.imageData(p),
+    system: a => a.system(),
+    saveSystem: (a, o) => a.saveSystem(o || {}),
+    updateStatus: a => a.updater.status(),
+    updateCheck: a => a.updater.check(),
+    updateInstall: a => a.updater.install(),
+    updateCfg: (a, o) => a.updater.setCfg(o || {}),
+    openDataDir: a => (a.host.openDataDir ? a.host.openDataDir() : null),
+    restart: a => (a.host.restart ? a.host.restart() : null)
 });
 
 async function call(app, name, args = []) {

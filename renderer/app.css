@@ -7,7 +7,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
 a { color: var(--cyan); }
 button { font: inherit; }
-#app { display: grid; grid-template-columns: 236px 1fr auto; grid-template-rows: 100vh; height: 100vh; overflow: hidden; }
+#app { display: grid; grid-template-columns: 236px 1fr auto; grid-template-rows: calc(100vh - var(--tb, 0px)); height: calc(100vh - var(--tb, 0px)); overflow: hidden; }
 /* nur der Inhalt scrollt – Menü links und Detail rechts bleiben stehen */
 #side { background: var(--bg2); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow: auto; }
 .brand { padding: 18px 18px 10px; letter-spacing: .14em; font-weight: 800; font-size: 1.2rem; }
@@ -24,7 +24,7 @@ button { font: inherit; }
 .nav-i.on { background: var(--cyan-bg); border-left-color: var(--cyan); color: #fff; }
 .nav-i .ic { width: 18px; text-align: center; }
 .side-foot { padding: 10px 16px; color: var(--muted); font-size: .72rem; border-top: 1px solid var(--line); }
-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; overflow: hidden; }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: calc(100vh - var(--tb, 0px)); overflow: hidden; }
 #top { display: flex; justify-content: space-between; align-items: center; padding: 14px 22px; border-bottom: 1px solid var(--line); gap: 16px; }
 .crumb { font-size: .68rem; letter-spacing: .22em; color: var(--cyan); }
 #top h1 { margin: 2px 0 0; font-size: 1.45rem; letter-spacing: .04em; }
@@ -152,3 +152,22 @@ table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: rg
 :root[data-theme="strand"] { --cyan: #4be38f; --cyan-bg: rgba(75, 227, 143, .13); }
 :root[data-theme="prism"] { --cyan: #ff7ad9; --cyan-bg: rgba(255, 122, 217, .13); }
 :root[data-theme] .btn { border-color: color-mix(in srgb, var(--cyan) 45%, transparent); }
+
+/* 0.3.0: eigene Titelleiste (Windows), Info-Hover */
+#tb { display: none; }
+body.has-tb #tb { display: flex; align-items: center; height: var(--tb); padding-left: 14px; background: var(--bg2); border-bottom: 1px solid var(--line); -webkit-app-region: drag; user-select: none; font-size: .7rem; letter-spacing: .3em; color: var(--muted); }
+body.has-tb #tb span::before { content: '◆ '; color: var(--cyan); }
+#hover { position: fixed; z-index: 80; pointer-events: none; max-width: 340px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); overflow: hidden; animation: hvin .12s ease-out; }
+@keyframes hvin { from { opacity: 0; transform: translateY(4px); } }
+#hover.tip-hv { max-width: 280px; }
+.hv-tip { padding: 7px 11px; font-size: .8rem; }
+.hv-head { padding: 9px 12px; background: var(--legendary); color: #fff; }
+.hv-head.t6 { background: linear-gradient(180deg, #6d5a14, #3d320c); } .hv-head.t4 { background: #2f4a6e; } .hv-head.t3 { background: #2a5233; } .hv-head.t2 { background: #5a5650; }
+.hv-body { padding: 8px 12px 10px; }
+.hv-pw { font-size: 1.35rem; font-weight: 700; color: var(--gold); }
+.hv-stats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .78rem; margin-top: 6px; color: var(--muted); }
+.hv-stats b { color: var(--text); }
+.hv-perks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.hv-perks span { display: flex; align-items: center; gap: 4px; font-size: .74rem; background: rgba(255, 255, 255, .05); border-radius: 10px; padding: 1px 7px 1px 2px; }
+.hv-perks img { width: 18px; height: 18px; border-radius: 50%; }
+.hv-hint { margin-top: 6px; opacity: .7; }

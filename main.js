@@ -1,11 +1,12 @@
 'use strict';
 /*
- * D2 Nexus – Destiny-2-Begleiter von GhostNode.
- * Hauptprozess: Fenster, Bungie-Anmeldung (eigenes Fenster, Weiterleitung wird abgefangen), sichere Ablage, Benachrichtigungen.
+ * D2 Nexus – Destiny-2-Begleiter von GhostNode (aufgebaut wie VRC Nexus).
+ * Hauptprozess: Fenster mit eigener Titelleiste, Infobereich, Autostart, Bungie-Anmeldung, Benachrichtigungen, Auto-Update.
  */
-const { app, BrowserWindow, ipcMain, shell, safeStorage, Notification, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, safeStorage, Notification, Menu, Tray, nativeImage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
 const { Store } = require('./backend/store');
 const { D2NexusApp, call } = require('./backend/app');
 
@@ -15,11 +16,62 @@ app.setAppUserModelId('dev.ghostnode-labs.d2nexus');
 const PORT_DIR = process.env.PORTABLE_EXECUTABLE_DIR || '';
 if (PORT_DIR && fs.existsSync(path.join(PORT_DIR, 'D2-Nexus-Daten'))) app.setPath('userData', path.join(PORT_DIR, 'D2-Nexus-Daten'));
 
+const ICON = path.join(__dirname, 'build', 'icon.png');
+const TITLEBAR_H = 34;
+let win = null, core = null, loginWin = null, tray = null, quitting = false;
+
 function logLine(s) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'd2nexus.log'), new Date().toISOString() + ' ' + s + '\n'); } catch (e) { /* egal */ } }
 process.on('uncaughtException', e => logLine('Fehler: ' + (e && e.stack || e)));
 process.on('unhandledRejection', e => logLine('Fehler: ' + (e && e.stack || e)));
 
-let win = null, core = null, loginWin = null;
+function notify(title, body) { try { if (Notification.isSupported()) { const n = new Notification({ title, body, icon: ICON }); n.on('click', showWin); n.show(); } } catch (e) { /* egal */ } }
+function showWin() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+
+/** Funktionen, die das Backend beim Hauptprozess aufruft */
+const host = {
+    notify,
+    openDataDir: () => shell.openPath(app.getPath('userData')),
+    restart: () => { quitting = true; app.relaunch(); app.quit(); },
+    applySystem: sys => {
+        try { if (process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: !!sys.autostart, args: ['--hidden'] }); } catch (e) { /* egal */ }
+        if (tray) tray.setContextMenu(trayMenu());
+    },
+    /** Update installieren: Windows-Installer still, portable EXE / AppImage ersetzen, dann neu starten */
+    installUpdate: async (asset, kind, progress) => {
+        const res = await fetch(asset.url, { redirect: 'follow' });
+        if (!res.ok || !res.body) throw new Error('Download fehlgeschlagen (HTTP ' + res.status + ').');
+        const file = path.join(app.getPath('temp'), asset.name);
+        const out = fs.createWriteStream(file);
+        let got = 0;
+        const total = asset.size || Number(res.headers.get('content-length')) || 0;
+        try {
+            for await (const chunk of res.body) {
+                got += chunk.length;
+                if (!out.write(chunk)) await new Promise(r => out.once('drain', r));
+                progress(got, total);
+                if (win && total) win.setProgressBar(Math.min(1, got / total));
+            }
+        } catch (e) { if (win) win.setProgressBar(-1); out.destroy(); throw e; }
+        await new Promise(r => out.end(r));
+        if (asset.size && got !== asset.size) { if (win) win.setProgressBar(-1); throw new Error('Download unvollständig – bitte erneut versuchen.'); }
+        if (win) win.setProgressBar(2);
+        if (kind === 'portable') {
+            const exe = process.env.PORTABLE_EXECUTABLE_FILE;
+            const cmd = path.join(app.getPath('temp'), 'd2-nexus-update.cmd');
+            fs.writeFileSync(cmd, ['@echo off', 'set n=0', ':retry', 'ping 127.0.0.1 -n 2 > nul', 'copy /y "' + file + '" "' + exe + '" > nul',
+                'if errorlevel 1 (set /a n+=1 & if %n% lss 30 goto retry)', 'start "" "' + exe + '"', 'del "' + file + '"'].join('\r\n'));
+            spawn('cmd.exe', ['/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        } else if (kind === 'appimage') {
+            const target = process.env.APPIMAGE;
+            fs.chmodSync(file, 0o755);
+            fs.copyFileSync(file, target + '.neu'); fs.chmodSync(target + '.neu', 0o755); fs.renameSync(target + '.neu', target);
+            app.relaunch({ execPath: target });
+        } else {
+            spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+        }
+        setTimeout(() => { quitting = true; app.quit(); }, 1200);
+    }
+};
 
 function createCore() {
     const dataDir = app.getPath('userData');
@@ -28,21 +80,58 @@ function createCore() {
         encrypt: s => safeStorage.encryptString(s).toString('base64'),
         decrypt: s => safeStorage.decryptString(Buffer.from(s, 'base64'))
     } : {});
-    core = new D2NexusApp({ dataDir, store, log: logLine });
+    core = new D2NexusApp({ dataDir, store, log: logLine, host });
 }
 
 function createWindow() {
+    const sys = core.system();
+    const b = core.store.get('win.bounds', null) || {};
+    const winOpts = process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0f1420', symbolColor: '#dce6f2', height: TITLEBAR_H } } : {};
     win = new BrowserWindow({
-        width: 1440, height: 900, minWidth: 980, minHeight: 640, backgroundColor: '#0a0d14', title: 'D2 Nexus', show: false,
-        icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+        width: b.width || 1440, height: b.height || 900, x: b.x, y: b.y, minWidth: 980, minHeight: 640, backgroundColor: '#0a0d14', title: 'D2 Nexus', show: false, icon: ICON, ...winOpts,
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
     });
+    if (b.max) win.maximize();
     Menu.setApplicationMenu(null);
-    win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-    win.once('ready-to-show', () => win.show());
-    // Links immer im Standard-Browser öffnen, nie in der App
+    win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { titlebar: winOpts.titleBarOverlay ? String(TITLEBAR_H) : '0' } });
+    const hidden = process.argv.includes('--hidden') || sys.startMin;
+    win.once('ready-to-show', () => { if (!hidden || !sys.tray) win.show(); });
     win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+    const keep = () => { try { core.store.set('win.bounds', { ...win.getNormalBounds(), max: win.isMaximized() }); } catch (e) { /* egal */ } };
+    win.on('resized', keep); win.on('moved', keep); win.on('maximize', keep); win.on('unmaximize', keep);
+    win.on('close', e => {
+        if (!quitting && core.system().tray && tray) {
+            e.preventDefault(); win.hide();
+            if (!core.store.get('seen.trayHint')) { core.store.set('seen.trayHint', true); notify('D2 Nexus läuft weiter', 'Im Infobereich – für Xûr- und Reset-Hinweise. Beenden über das Symbol.'); }
+        }
+    });
+}
+
+function createTray() {
+    try {
+        tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+        tray.setToolTip('D2 Nexus');
+        tray.setContextMenu(trayMenu());
+        tray.on('click', () => { if (win.isVisible()) win.focus(); else showWin(); });
+    } catch (e) { tray = null; }
+}
+function goPage(p) { showWin(); if (win) win.webContents.executeJavaScript('window.D2Nav && D2Nav(' + JSON.stringify(p) + ')').catch(() => {}); }
+function trayMenu() {
+    return Menu.buildFromTemplate([
+        { label: 'D2 Nexus öffnen', click: showWin },
+        { type: 'separator' },
+        { label: '🎒 Inventar', click: () => goPage('inventory') },
+        { label: '🧩 Loadouts', click: () => goPage('loadouts') },
+        { label: '📅 Woche', click: () => goPage('weekly') },
+        { label: '👁 Xûr', click: () => goPage('xur') },
+        { label: '⬆ Nach Updates suchen', click: () => core.updater.check().then(st => notify('D2 Nexus', st.available ? 'Version ' + st.version + ' ist verfügbar – Einstellungen → System & Updates.' : 'Du hast die neueste Version (' + st.current + ').')).catch(e => notify('D2 Nexus', e.message)) },
+        { type: 'separator' },
+        ...(process.platform !== 'linux' ? [{ label: 'Mit dem System starten', type: 'checkbox', checked: core.system().autostart, click: m => core.saveSystem({ autostart: m.checked }) }] : []),
+        { label: 'Datenordner öffnen', click: () => shell.openPath(app.getPath('userData')) },
+        { type: 'separator' },
+        { label: 'Beenden', click: () => { quitting = true; app.quit(); } }
+    ]);
 }
 
 /** Bungie-Anmeldung in eigenem Fenster; die Weiterleitungs-URL wird abgefangen, sie muss nicht existieren */
@@ -52,7 +141,7 @@ function login() {
         try { start = core.loginStart(); } catch (e) { resolve({ ok: false, error: e.message }); return; }
         if (loginWin) { try { loginWin.close(); } catch (e) { /* egal */ } }
         const ses = session.fromPartition('persist:bungie');
-        loginWin = new BrowserWindow({ width: 520, height: 760, parent: win, modal: false, title: 'Mit Bungie anmelden', autoHideMenuBar: true, backgroundColor: '#ffffff',
+        loginWin = new BrowserWindow({ width: 520, height: 760, parent: win, modal: false, title: 'Mit Bungie anmelden', autoHideMenuBar: true, backgroundColor: '#ffffff', icon: ICON,
             webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
         let done = false;
         const finish = async (url) => {
@@ -74,7 +163,6 @@ function login() {
 }
 
 /* ---------- Benachrichtigungen (Xûr, Wochen-Reset) ---------- */
-function notify(title, body) { if (Notification.isSupported()) new Notification({ title, body, icon: path.join(__dirname, 'build', 'icon.png') }).show(); }
 async function notifyTick() {
     const s = core.settings();
     const seen = core.store.get('seen', {});
@@ -102,8 +190,12 @@ app.whenReady().then(() => {
     ipcMain.handle('d2:login', e => (e.sender === (win && win.webContents) ? login() : { ok: false }));
     ipcMain.handle('d2:open', (e, url) => { if (/^https:\/\/[^\s]+$/.test(String(url))) shell.openExternal(String(url)); return true; });
     createWindow();
+    createTray();
+    host.applySystem(core.system());
+    core.updater.start();
     setTimeout(notifyTick, 20000);
     setInterval(notifyTick, 30 * 60000);
 });
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', showWin);
+app.on('before-quit', () => { quitting = true; if (core) core.store.flush(); });
 app.on('window-all-closed', () => { if (core) core.store.flush(); app.quit(); });

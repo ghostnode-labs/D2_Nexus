@@ -316,3 +316,62 @@ test('0.2: Bild-Proxy nur für bungie.net-Bildpfade', async () => {
     await assert.rejects(app.imageData('https://evil.example/x.png'), /Ungültiger Bildpfad/);
     await assert.rejects(app.imageData('/../../etc/passwd'), /Ungültiger Bildpfad/);
 });
+
+/* ---------- 0.3.0: Auto-Update & System ---------- */
+const { Updater, newer, kind } = require('../backend/updater');
+const relList = (assets) => [
+    { tag_name: 'v9.9.9', prerelease: true, assets: [{ name: 'D2-Nexus-9.9.9-Setup.exe', browser_download_url: 'https://x/s.exe', size: 5 }] },
+    { tag_name: 'v0.10.0', assets },
+    { tag_name: 'v0.0.1', assets: [{ name: 'D2-Nexus-0.0.1-Setup.exe', browser_download_url: 'https://x/a.exe', size: 1 }] },
+    { tag_name: 'egal', assets: [] }
+];
+
+test('0.3: Versionsvergleich', () => {
+    assert.ok(newer('0.10.0', '0.9.9')); assert.ok(newer('1.0.0', '0.99.99')); assert.ok(!newer('0.2.0', '0.2.0')); assert.ok(!newer('0.1.9', '0.2.0'));
+    assert.strictEqual(kind({}, 'win32'), 'setup'); assert.strictEqual(kind({ PORTABLE_EXECUTABLE_FILE: 'x' }, 'win32'), 'portable');
+    assert.strictEqual(kind({ APPIMAGE: '/a' }, 'linux'), 'appimage'); assert.strictEqual(kind({}, 'darwin'), 'manual');
+});
+
+test('0.3: Updater findet passende Datei, ignoriert Vorabversionen und unfertige Releases', async () => {
+    const { store } = appWithMock();
+    const fetch = async () => ({ ok: true, status: 200, json: async () => relList([{ name: 'D2-Nexus-0.10.0-Setup.exe', browser_download_url: 'https://x/n.exe', size: 9, state: 'uploaded' }]) });
+    const u = new Updater({ store, fetch, kind: 'setup', host: { installUpdate: async () => {} } });
+    const st = await u.check();
+    assert.strictEqual(st.version, '0.10.0'); assert.ok(st.available); assert.strictEqual(st.asset.url, 'https://x/n.exe'); assert.ok(st.canInstall);
+    // portable: im Release fehlt die Datei → älteres Release ohne portable auch nicht → kein Update
+    const p = new Updater({ store, fetch, kind: 'portable' });
+    const sp = await p.check();
+    assert.ok(!sp.available);
+});
+
+test('0.3: Installieren meldet Fortschritt und sperrt doppeltes Starten', async () => {
+    const { store } = appWithMock();
+    let release;
+    const host = { installUpdate: (asset, k, prog) => { prog(5, 10); return new Promise(r => { release = r; }); } };
+    const fetch = async () => ({ ok: true, status: 200, json: async () => relList([{ name: 'D2-Nexus-0.10.0-Setup.exe', browser_download_url: 'https://x/n.exe', size: 10 }]) });
+    const u = new Updater({ store, fetch, kind: 'setup', host });
+    await u.check();
+    const p = u.install();
+    assert.strictEqual(u.status().prog.pct, 50);
+    await assert.rejects(u.install(), /läuft schon/);
+    release(); const r = await p; assert.match(r.msg, /0\.10\.0/);
+});
+
+test('0.3: Auto-Update-Einstellungen und GitHub-Fehler', async () => {
+    const { store } = appWithMock();
+    const u = new Updater({ store, fetch: async () => ({ ok: false, status: 403 }), kind: 'setup' });
+    assert.deepStrictEqual([u.cfg().check, u.cfg().mode], [true, 'notify']);
+    u.setCfg({ check: false, mode: 'auto' }); assert.deepStrictEqual([u.cfg().check, u.cfg().mode], [false, 'auto']);
+    u.setCfg({ mode: 'quatsch' }); assert.strictEqual(u.cfg().mode, 'auto');
+    await assert.rejects(u.check(), /begrenzt/);
+    await assert.rejects(u.install(), /neueste Version/);
+});
+
+test('0.3: System-Einstellungen werden begrenzt und an den Hauptprozess gemeldet', () => {
+    const { app } = appWithMock();
+    let applied = null; app.host.applySystem = s => { applied = s; };
+    const s = app.saveSystem({ autostart: true, hover: false, hoverDelay: 99999, refresh: -5, tray: 'ja' });
+    assert.strictEqual(s.autostart, true); assert.strictEqual(s.hover, false); assert.strictEqual(s.hoverDelay, 1500); assert.strictEqual(s.refresh, 0); assert.strictEqual(s.tray, true);
+    assert.deepStrictEqual(applied, s);
+    assert.ok(app.settings().update && app.settings().system);
+});

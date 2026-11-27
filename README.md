@@ -6,6 +6,27 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.3.0
+
+- **Info hover**
+  - Hovering over an item shows a card with light, tier, damage type, location, locked/masterwork/crafted status, armor stats with total, perks, energy, tag and note, and a duplicate hint.
+  - Menu entries and important buttons explain themselves on hover.
+  - Can be switched off; the delay is adjustable.
+- **Auto update, like VRC Nexus**
+  - Checks GitHub releases at start and every 4 hours.
+  - You choose between "just tell me" and "install automatically".
+  - Supports the Windows installer, the portable EXE (replaced in place) and the Linux AppImage.
+  - Shows download progress (also in the taskbar) and the release notes.
+- **Settings in tabs**: Bungie account, General, Notifications, System & Updates, About.
+- **System**
+  - Tray icon with quick menu.
+  - Closing keeps D2 Nexus running in the tray, so Xûr and reset notifications still arrive.
+  - Optional start with the system, start minimized.
+  - Window size and position are remembered.
+  - Custom title bar on Windows.
+- Optional automatic inventory refresh (every 1–10 min).
+- You can choose the start page.
+
 ### New in 0.2.0
 
 - **Raids & dungeons**: clear counter across all characters, with:

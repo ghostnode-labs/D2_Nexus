@@ -10,6 +10,7 @@
     const dur = sec => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' h ' + m + ' min' : m + ' min'; };
     const until = s => { const ms = Date.parse(s) - Date.now(); if (ms <= 0) return 'jetzt'; const d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000); return (d ? d + ' T ' : '') + h + ' h ' + m + ' min'; };
 
+    let dragId = null;
     const S = { page: 'home', settings: null, me: null, chars: null, inv: null, tags: { tags: {}, notes: {}, list: [] }, sel: null, search: '', cache: {}, busy: false };
     const CLASS_NAMES = ['Titan', 'Jäger', 'Warlock', 'Alle'];
     const B = { kinetic: 1498876634, energy: 2465295065, power: 953998645, helmet: 3448274439, gauntlets: 3551918588, chest: 14239492, legs: 20886954, classItem: 1585787867, ghost: 4023194814, sparrow: 2025709351, ship: 284967655, subclass: 3284755031, emblem: 4274335291, postmaster: 215593132, vault: 138197802, consumables: 1469714392, modifications: 3313201758 };
@@ -66,11 +67,21 @@
 
     /* ---------- Navigation ---------- */
     function renderNav() {
-        $('#nav').innerHTML = NAV.map(([sec, items]) => '<div class="nav-sec">' + esc(sec) + '</div>' + items.map(([k, ic, n]) => '<div class="nav-i' + (S.page === k ? ' on' : '') + '" data-act="go" data-p="' + k + '"><span class="ic">' + ic + '</span>' + esc(n) + '</div>').join('')).join('');
+        $('#nav').innerHTML = NAV.map(([sec, items]) => '<div class="nav-sec">' + esc(sec) + '</div>' + items.map(([k, ic, n]) => '<div class="nav-i' + (S.page === k ? ' on' : '') + '" data-act="go" data-p="' + k + '" data-tip="' + esc(NAV_TIPS[k] || '') + '"><span class="ic">' + ic + '</span>' + esc(n) + '</div>').join('')).join('');
         const m = S.me;
         $('#me').innerHTML = m ? '<div class="acc">' + (m.avatar ? '<img src="' + esc(img(m.avatar)) + '" alt="">' : '') + '<div><div class="n">' + esc(m.displayName) + '</div><div class="s">' + esc(m.bungieName) + '</div></div></div>'
             : (S.settings && S.settings.hasApiKey ? '<button class="btn" data-act="login" style="width:100%">Mit Bungie anmelden</button>' : '<div class="s muted small">Noch nicht eingerichtet</div>');
     }
+    const NAV_TIPS = {
+        home: 'Charaktere, Konto, Woche und News auf einen Blick', inventory: 'Alle Waffen & Rüstungen – ziehen zum Verschieben, Shift zum Ausrüsten',
+        loadouts: 'Eigene und Spiel-Loadouts, Zufalls-Loadout 🎲', optimizer: 'Beste Rüstungs-Kombination für deine Wunschwerte',
+        vaultclean: 'Doppelte und schwache Teile finden', weekly: 'Rotation, Meilensteine und dein Wochen-Fortschritt',
+        checklist: 'Eigene Wochenliste – leert sich beim Reset', raids: 'Wie oft du welchen Raid/Dungeon geschafft hast',
+        season: 'Saison-Rang und Fortschritt', triumphs: 'Triumph-Punkte, Siegel und Titel', collections: 'Was du schon gesammelt hast',
+        vendors: 'Alle Händler mit Angeboten und Preisen', xur: 'Was Xûr diese Woche verkauft', clan: 'Clan-Mitglieder und wer gerade online ist',
+        friends: 'Deine Bungie-Freunde', search: 'Andere Hüter per Bungie-Name finden', activities: 'Verlauf mit Spielberichten',
+        stats: 'Lebenslange PvE/PvP-Statistik', card: 'Teilbares Bild mit deinen Eckdaten', news: 'Neuigkeiten von Bungie', settings: 'Bungie-App, Updates, System und mehr'
+    };
     const TITLES = Object.fromEntries(NAV.flatMap(([sec, items]) => items.map(([k, , n]) => [k, [sec, n]])));
     async function go(p) {
         S.page = p; closeDetail();
@@ -115,7 +126,7 @@
     };
     const kv = (k, v) => '<div class="kv"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
     function charsHtml(chars, drop) {
-        return '<div class="chars">' + chars.map(c => '<div class="char' + '" ' + (drop ? 'data-drop="' + esc(c.id) + '"' : '') + ' style="background-image:url(\'' + esc(img(c.emblemBg)) + '\')"><div><div class="cn">' + esc(c.className) + (c.titleName ? ' <span class="small" style="color:var(--gold)">„' + esc(c.titleName) + '“</span>' : '') + '</div><div class="cs">' + esc(c.race) + (c.activity && c.activity.name ? ' · ▶ ' + esc(c.activity.name) : ' · ' + esc(ago(c.lastPlayed))) + '</div></div><div class="pl">✦' + esc(c.light) + '</div></div>').join('') + '</div>';
+        return '<div class="chars">' + chars.map(c => '<div class="char' + '" ' + (drop ? 'data-drop="' + esc(c.id) + '"' : '') + ' style="background-image:url(\'' + esc(img(c.emblemBg)) + '\')"><div><div class="cn">' + esc(c.className) + (c.titleName ? ' <span class="small" style="color:var(--gold)">„' + esc(c.titleName) + '“</span>' : '') + '</div><div class="cs">' + esc(c.race) + (c.activity && c.activity.name ? ' · ▶ ' + esc(c.activity.name) : ' · ' + esc(ago(c.lastPlayed))) + '</div></div><div class="pl" data-tip="Licht-Level (Durchschnitt der besten Ausrüstung)">✦' + esc(c.light) + '</div></div>').join('') + '</div>';
     }
 
     /* ---------- Inventar ---------- */
@@ -140,7 +151,7 @@
         const match = window.D2Filter.compile(S.search, { tags: S.tags.tags, notes: S.tags.notes, dupes: window.D2Filter.dupes(inv.items) });
         const cols = chars.length + 1;
         const tpl = 'grid-template-columns: repeat(' + chars.length + ', minmax(190px, 1fr)) minmax(320px, 2fr)';
-        let out = '<div class="row" style="justify-content:flex-end;margin-bottom:8px"><span class="muted small">' + inv.items.filter(i => i.id && match(i)).length + ' Treffer</span>' + (S.compare ? '<span class="tag on">Vergleich: ' + esc(S.compare.name) + ' <a href="#" data-act="cmp-clear">✕</a></span>' : '') + '<button class="btn ghost small" data-act="csv">⇩ Als CSV exportieren</button><button class="btn ghost small" data-act="help">⌨ Tastenkürzel</button></div>';
+        let out = '<div class="row" style="justify-content:flex-end;margin-bottom:8px"><span class="muted small">' + inv.items.filter(i => i.id && match(i)).length + ' Treffer</span>' + (S.compare ? '<span class="tag on">Vergleich: ' + esc(S.compare.name) + ' <a href="#" data-act="cmp-clear">✕</a></span>' : '') + '<button class="btn ghost small" data-act="csv" data-tip="Ganzes Inventar mit Tags, Notizen und Perks als Tabelle (Excel, LibreOffice)">⇩ Als CSV exportieren</button><button class="btn ghost small" data-act="help">⌨ Tastenkürzel</button></div>';
         out += charsHtml(chars, true);
         const post = chars.map(c => inv.items.filter(i => i.owner === c.id && i.location === B.postmaster));
         if (post.some(p => p.length)) out += '<div class="panel" style="margin-bottom:12px"><div class="ptitle">// Postmeister</div><div class="inv-head" style="' + tpl + '">' + post.map((p, k) => '<div class="inv-col"><div class="items">' + p.map(i => itemTile(i, { dim: !match(i) })).join('') + '</div>' + (p.length ? '<button class="btn ghost small" style="margin-top:6px" data-act="pull" data-c="' + esc(chars[k].id) + '">Alles abholen (' + p.length + ')</button>' : '') + '</div>').join('') + '<div></div></div></div>';
@@ -222,6 +233,53 @@
         catch (e) { toast(e.message, true); }
         finally { S.busy = false; document.body.style.cursor = ''; }
     }
+
+    /* ---------- Info-Hover: Gegenstände (ausführlich) und alles mit data-tip ---------- */
+    const hov = document.createElement('div'); hov.id = 'hover'; hov.hidden = true; document.body.appendChild(hov);
+    let hovT = null, hovEl = null;
+    function itemCard(i) {
+        const chars = S.chars ? S.chars.characters : [];
+        const where = i.owner === 'vault' ? 'Tresor' : ((chars.find(c => c.id === i.owner) || {}).className || '');
+        const tag = S.tags.tags[i.id], note = S.tags.notes[i.id];
+        const names = S.inv && S.inv.statNames || {};
+        let h = '<div class="hv-head t' + (i.tier || 5) + '"><b>' + esc(i.name) + '</b><div class="small">' + esc(i.type || '') + (i.tierName ? ' · ' + esc(i.tierName) : '') + (i.damageName ? ' · ' + esc(i.damageName) : '') + '</div></div><div class="hv-body">';
+        if (i.power) h += '<div class="hv-pw">✦ ' + i.power + (i.gearTier ? ' <span class="muted small">Stufe ' + i.gearTier + '</span>' : '') + '</div>';
+        h += '<div class="muted small">' + esc(where) + (i.equipped ? ' · ausgerüstet' : '') + (i.locked ? ' · 🔒 gesperrt' : '') + (i.masterwork ? ' · Meisterwerk' : '') + (i.crafted ? ' · gefertigt' : '') + (i.location === B.postmaster ? ' · im Postmeister' : '') + (!i.transferable ? ' · nicht übertragbar' : '') + '</div>';
+        if (i.total !== undefined) h += '<div class="hv-stats">' + (S.inv.armorStats || []).map(k => '<span>' + esc(((names[k] || {}).n || '').slice(0, 4)) + ' <b>' + ((i.stats || {})[k] || 0) + '</b></span>').join('') + '<span>Σ <b>' + i.total + '</b></span></div>';
+        if (i.perks && i.perks.length) h += '<div class="hv-perks">' + i.perks.slice(0, 8).map(p => '<span>' + (p.icon ? '<img src="' + esc(img(p.icon)) + '">' : '') + esc(p.name) + '</span>').join('') + '</div>';
+        if (i.energy) h += '<div class="muted small">Energie ' + i.energy.used + ' / ' + i.energy.cap + '</div>';
+        if (tag || note) h += '<div class="small" style="margin-top:4px">' + (tag ? '<span class="tag on">' + esc(tag) + '</span> ' : '') + esc(note || '') + '</div>';
+        if (S.inv && window.D2Filter.dupes(S.inv.items).has(i.hash)) h += '<div class="warn small" style="margin-top:4px">Doppelt vorhanden</div>';
+        h += '<div class="muted small hv-hint">Klick: Details · Ziehen: verschieben</div></div>';
+        return h;
+    }
+    function placeHover(e) {
+        const pad = 14, w = hov.offsetWidth, h = hov.offsetHeight;
+        let x = e.clientX + pad, y = e.clientY + pad;
+        if (x + w > innerWidth - 8) x = e.clientX - w - pad;
+        if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8);
+        hov.style.left = Math.max(8, x) + 'px'; hov.style.top = y + 'px';
+    }
+    function hideHover() { clearTimeout(hovT); hovEl = null; hov.hidden = true; }
+    document.addEventListener('mouseover', e => {
+        const sys = S.settings && S.settings.system || {};
+        if (sys.hover === false) return;
+        const el = e.target.closest('.it[data-id], [data-tip]');
+        if (el === hovEl) return;
+        hideHover();
+        if (!el || dragId) return;
+        hovEl = el;
+        hovT = setTimeout(() => {
+            let html = '';
+            if (el.matches('.it[data-id]') && S.inv) { const i = S.inv.items.find(x => x.id === el.dataset.id); if (i) html = itemCard(i); }
+            else if (el.dataset.tip) html = '<div class="hv-tip">' + esc(el.dataset.tip) + '</div>';
+            if (!html) return;
+            hov.className = el.matches('.it') ? 'card-hv' : 'tip-hv'; hov.innerHTML = html; hov.hidden = false; placeHover(e);
+        }, el.matches('.it') ? (sys.hoverDelay === undefined ? 250 : sys.hoverDelay) : 500);
+    });
+    document.addEventListener('mousemove', e => { if (!hov.hidden) placeHover(e); });
+    document.addEventListener('mousedown', hideHover);
+    document.addEventListener('scroll', hideHover, true);
 
     /* ---------- Loadouts ---------- */
     PAGES.loadouts = async () => {
@@ -505,31 +563,73 @@
         view('<div class="grid">' + r.articles.map(n => '<div class="card" style="cursor:pointer" data-act="open" data-url="' + esc(n.link) + '"><div class="img" style="background-image:url(\'' + esc(img(n.image)) + '\')"></div><div class="body"><b>' + esc(n.title) + '</b><div class="muted small">' + esc(dt(n.date)) + '</div><div class="small" style="margin-top:6px">' + esc(n.desc) + '</div></div></div>').join('') + '</div>');
     };
 
-    /* ---------- Einstellungen ---------- */
+    /* ---------- Einstellungen (Tabs wie bei VRC Nexus) ---------- */
+    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
     PAGES.settings = async (first) => {
         const s = S.settings = await api('settings');
         renderNav();
-        view('<div class="setup">' + (first === true ? '<div class="panel" style="margin-bottom:14px;border-color:var(--cyan)"><div class="ptitle">// Willkommen bei D2 Nexus</div><p>Damit D2 Nexus mit Destiny 2 sprechen darf, brauchst du einmalig eine eigene (kostenlose) Bungie-Anwendung:</p><ol>'
-            + '<li>Auf <a href="#" data-act="open" data-url="https://www.bungie.net/en/Application">bungie.net/en/Application</a> anmelden → <b>Create New App</b>.</li>'
-            + '<li><b>OAuth Client Type:</b> <code>Confidential</code> (bleibt länger angemeldet) – oder <code>Public</code> (dann alle 60 min neu anmelden).</li>'
-            + '<li><b>Redirect URL:</b> <code>' + esc(s.redirect) + '</code> (die Seite muss nicht existieren – D2 Nexus fängt die Weiterleitung ab).</li>'
-            + '<li><b>Scope:</b> „Read your Destiny 2 information“, „Move or equip Destiny gear“, „Read your BNet Messages / Friends“ (für Freunde) anhaken.</li>'
-            + '<li><b>Origin Header:</b> leer lassen (oder <code>*</code>). Speichern.</li>'
-            + '<li>API-Key, OAuth client_id und (bei Confidential) OAuth client_secret unten eintragen.</li></ol><p class="muted small">Die Schlüssel bleiben auf deinem PC; Secret und Anmeldung werden mit der Verschlüsselung deines Betriebssystems gespeichert.</p></div>' : '')
-            + '<div class="panel"><div class="ptitle">// Bungie-Anwendung</div>'
-            + '<label class="field">API-Key</label><input id="st-key" placeholder="' + esc(s.apiKey || '32 Zeichen') + '" autocomplete="off">'
-            + '<label class="field">OAuth client_id</label><input id="st-cid" value="' + esc(s.clientId) + '" autocomplete="off">'
-            + '<label class="field">OAuth client_secret ' + (s.hasSecret ? '<span class="ok">(gespeichert)</span>' : '<span class="muted">(nur bei „Confidential“)</span>') + '</label><input id="st-sec" type="password" placeholder="' + (s.hasSecret ? '•••••• (leer lassen = behalten)' : '') + '" autocomplete="off">'
-            + '<label class="field">Redirect URL (muss genau wie bei Bungie eingetragen sein)</label><input id="st-red" value="' + esc(s.redirect) + '">'
-            + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save">Speichern</button>' + (s.hasSecret ? '<button class="btn ghost small" data-act="st-clearsec">Secret entfernen</button>' : '') + '</div></div>'
-            + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Anmeldung</div>' + (s.loggedIn ? '<p>Angemeldet' + (S.me ? ' als <b>' + esc(S.me.bungieName || S.me.displayName) + '</b>' : '') + '.</p><div class="row"><button class="btn ghost" data-act="logout">Abmelden</button>' + (S.me && S.me.memberships.length > 1 ? '<select data-act="membership">' + S.me.memberships.map(m => '<option value="' + esc(m.membershipId) + '"' + (m.membershipId === S.me.membershipId ? ' selected' : '') + '>' + esc(m.name) + ' (' + ({ 1: 'Xbox', 2: 'PlayStation', 3: 'Steam', 5: 'Stadia', 6: 'Epic' }[m.membershipType] || m.membershipType) + ')</option>').join('') + '</select>' : '') + '</div>' : '<button class="btn" data-act="login"' + (s.hasApiKey ? '' : ' disabled') + '>Mit Bungie anmelden</button>') + '</div>'
-            + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Allgemein</div>'
-            + '<label class="field">Sprache der Spieldaten (Namen von Waffen, Aktivitäten …)</label><select id="st-lang">' + [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pl', 'Polski'], ['pt-br', 'Português'], ['ru', 'Русский'], ['ja', '日本語'], ['ko', '한국어']].map(([k, n]) => '<option value="' + k + '"' + (s.lang === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
-            + '<label class="field">Farbschema</label><select id="st-theme">' + THEMES.map(([k, n]) => '<option value="' + k + '"' + (s.theme === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
-            + '<label class="field">Benachrichtigungen</label><label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset</label>'
-            + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save2">Speichern</button></div></div>'
-            + '<p class="muted small" style="margin-top:14px">D2 Nexus ' + esc(s.version) + ' · GhostNode · nicht mit Bungie verbunden oder von Bungie unterstützt. Destiny ist eine Marke von Bungie, Inc.</p></div>');
+        const tab = first === true ? 'bungie' : (S.cache.setTab || 'bungie');
+        let out = '<div class="setup"><div class="tabs">' + SET_TABS.map(([k, n]) => '<button class="btn' + (k === tab ? ' on' : '') + '" data-act="set-tab" data-t="' + k + '">' + n + '</button>').join('') + '</div>';
+        if (tab === 'bungie') {
+            if (first === true || !s.hasApiKey) out += '<div class="panel" style="margin-bottom:14px;border-color:var(--cyan)"><div class="ptitle">// Willkommen bei D2 Nexus</div><p>Damit D2 Nexus mit Destiny 2 sprechen darf, brauchst du einmalig eine eigene (kostenlose) Bungie-Anwendung:</p><ol>'
+                + '<li>Auf <a href="#" data-act="open" data-url="https://www.bungie.net/en/Application">bungie.net/en/Application</a> anmelden → <b>Create New App</b>.</li>'
+                + '<li><b>OAuth Client Type:</b> <code>Confidential</code> (bleibt länger angemeldet) – oder <code>Public</code> (dann alle 60 min neu anmelden).</li>'
+                + '<li><b>Redirect URL:</b> <code>' + esc(s.redirect) + '</code> (die Seite muss nicht existieren – D2 Nexus fängt die Weiterleitung ab).</li>'
+                + '<li><b>Scope:</b> „Read your Destiny 2 information“, „Move or equip Destiny gear“, „Read your BNet Messages / Friends“ anhaken.</li>'
+                + '<li><b>Origin Header:</b> leer lassen. Speichern.</li>'
+                + '<li>API-Key, OAuth client_id und (bei Confidential) client_secret unten eintragen.</li></ol><p class="muted small">Die Schlüssel bleiben auf deinem PC; Secret und Anmeldung werden mit der Verschlüsselung deines Betriebssystems gespeichert.</p></div>';
+            out += '<div class="panel"><div class="ptitle">// Bungie-Anwendung</div>'
+                + '<label class="field">API-Key</label><input id="st-key" placeholder="' + esc(s.apiKey || '32 Zeichen') + '" autocomplete="off">'
+                + '<label class="field">OAuth client_id</label><input id="st-cid" value="' + esc(s.clientId) + '" autocomplete="off">'
+                + '<label class="field">OAuth client_secret ' + (s.hasSecret ? '<span class="ok">(gespeichert)</span>' : '<span class="muted">(nur bei „Confidential“)</span>') + '</label><input id="st-sec" type="password" placeholder="' + (s.hasSecret ? '•••••• (leer lassen = behalten)' : '') + '" autocomplete="off">'
+                + '<label class="field">Redirect URL (genau wie bei Bungie eingetragen)</label><input id="st-red" value="' + esc(s.redirect) + '">'
+                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-save">Speichern</button>' + (s.hasSecret ? '<button class="btn ghost small" data-act="st-clearsec">Secret entfernen</button>' : '') + '</div></div>'
+                + '<div class="panel" style="margin-top:14px"><div class="ptitle">// Anmeldung</div>' + (s.loggedIn ? '<p>Angemeldet' + (S.me ? ' als <b>' + esc(S.me.bungieName || S.me.displayName) + '</b>' : '') + '.</p><div class="row"><button class="btn ghost" data-act="logout">Abmelden</button>' + (S.me && S.me.memberships.length > 1 ? '<select data-act="membership">' + S.me.memberships.map(m => '<option value="' + esc(m.membershipId) + '"' + (m.membershipId === S.me.membershipId ? ' selected' : '') + '>' + esc(m.name) + ' (' + ({ 1: 'Xbox', 2: 'PlayStation', 3: 'Steam', 5: 'Stadia', 6: 'Epic' }[m.membershipType] || m.membershipType) + ')</option>').join('') + '</select>' : '') + '</div>' : '<button class="btn" data-act="login"' + (s.hasApiKey ? '' : ' disabled') + '>Mit Bungie anmelden</button>') + '</div>';
+        } else if (tab === 'general') {
+            out += '<div class="panel"><div class="ptitle">// Aussehen & Sprache</div>'
+                + '<label class="field">Farbschema</label><select id="st-theme">' + THEMES.map(([k, n]) => '<option value="' + k + '"' + (s.theme === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+                + '<label class="field">Sprache der Spieldaten (Namen von Waffen, Aktivitäten …)</label><select id="st-lang">' + [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pl', 'Polski'], ['pt-br', 'Português'], ['ru', 'Русский'], ['ja', '日本語'], ['ko', '한국어']].map(([k, n]) => '<option value="' + k + '"' + (s.lang === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+                + '<label class="field">Startseite</label><select id="st-start">' + NAV.flatMap(([, items]) => items).filter(([k]) => k !== 'settings').map(([k, , n]) => '<option value="' + k + '"' + (s.startPage === k ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>'
+                + '<div class="ptitle" style="margin-top:16px">// Info-Hover</div>'
+                + '<label><input type="checkbox" id="sy-hover"' + (s.system.hover ? ' checked' : '') + '> Infokarte beim Überfahren von Gegenständen und Hinweise zu Knöpfen zeigen</label>'
+                + '<label class="field">Verzögerung der Gegenstands-Infokarte: <b id="sy-hd-v">' + s.system.hoverDelay + ' ms</b></label><input type="range" id="sy-hd" min="0" max="1500" step="50" value="' + s.system.hoverDelay + '" style="width:100%">'
+                + '<label class="field">Inventar automatisch neu laden</label><select id="sy-refresh">' + [[0, 'aus'], [1, 'jede Minute'], [2, 'alle 2 Minuten'], [5, 'alle 5 Minuten'], [10, 'alle 10 Minuten']].map(([v, n]) => '<option value="' + v + '"' + (s.system.refresh === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-general">Speichern</button></div></div>';
+        } else if (tab === 'notify') {
+            out += '<div class="panel"><div class="ptitle">// Benachrichtigungen</div>'
+                + '<label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da (freitags)</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset (dienstags)</label>'
+                + '<p class="muted small">Die Hinweise kommen auch, wenn D2 Nexus im Infobereich läuft.</p><div class="row"><button class="btn" data-act="st-notify">Speichern</button></div></div>';
+        } else if (tab === 'system') {
+            const u = s.update;
+            out += '<div class="panel"><div class="ptitle">// Updates</div>'
+                + kv('Installierte Version', u.current) + kv('Neueste Version', u.version ? u.version + (u.available ? ' – neu!' : ' ✔') : 'noch nicht geprüft') + (u.checked ? kv('Zuletzt geprüft', dt(u.checked)) : '')
+                + '<div id="upd-prog"></div>'
+                + '<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="upd-check">⟳ Jetzt prüfen</button>' + (u.available ? (u.canInstall ? '<button class="btn gold" data-act="upd-install">⬆ Auf ' + esc(u.version) + ' aktualisieren</button>' : '<button class="btn gold" data-act="open" data-url="' + esc(u.page) + '">⬆ ' + esc(u.version) + ' herunterladen</button>') : '') + '</div>'
+                + '<label class="field">Automatisch nach Updates suchen</label><label><input type="checkbox" id="up-check"' + (u.check ? ' checked' : '') + '> beim Start und alle 4 Stunden</label>'
+                + '<label class="field">Wenn ein Update da ist</label><select id="up-mode"><option value="notify"' + (u.mode === 'notify' ? ' selected' : '') + '>nur Bescheid geben</option><option value="auto"' + (u.mode === 'auto' ? ' selected' : '') + '>automatisch installieren</option></select>'
+                + (u.kind === 'manual' ? '<p class="muted small">Auf diesem System wird nur benachrichtigt (Installation von Hand).</p>' : '')
+                + (u.available && u.notes ? '<details style="margin-top:10px"><summary>Was ist neu in ' + esc(u.version) + '?</summary><pre class="small" style="white-space:pre-wrap">' + esc(u.notes) + '</pre></details>' : '')
+                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-upd">Speichern</button></div></div>'
+                + '<div class="panel" style="margin-top:14px"><div class="ptitle">// System</div>'
+                + (window.d2.platform !== 'linux' ? '<label><input type="checkbox" id="sy-auto"' + (s.system.autostart ? ' checked' : '') + '> Mit dem System starten (im Infobereich)</label><br>' : '')
+                + '<label><input type="checkbox" id="sy-tray"' + (s.system.tray ? ' checked' : '') + '> Beim Schließen im Infobereich weiterlaufen (für Xûr-/Reset-Hinweise)</label><br>'
+                + '<label><input type="checkbox" id="sy-min"' + (s.system.startMin ? ' checked' : '') + '> Minimiert starten</label>'
+                + '<div class="row" style="margin-top:12px"><button class="btn" data-act="st-system">Speichern</button><button class="btn ghost" data-act="datadir">📂 Datenordner öffnen</button><button class="btn ghost" data-act="restart">↻ Neu starten</button></div></div>';
+        } else {
+            out += '<div class="panel"><div class="ptitle">// Über D2 Nexus</div>' + kv('Version', s.version) + kv('Von', 'GhostNode') + kv('Webseite', 'ghostnode-labs.dev')
+                + '<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="open" data-url="https://github.com/ghostnode-labs/D2_Nexus/releases">Alle Versionen</button><button class="btn ghost" data-act="open" data-url="https://ghostnode-labs.dev/d2nexus.php">D2 Nexus im Web</button><button class="btn ghost" data-act="help">⌨ Tastenkürzel</button></div>'
+                + '<p class="muted small" style="margin-top:14px">D2 Nexus ist nicht mit Bungie verbunden oder von Bungie unterstützt. Destiny ist eine Marke von Bungie, Inc. Alle Spieldaten kommen über die offizielle Bungie-API.</p></div>';
+        }
+        view(out + '</div>');
+        if (tab === 'system' && s.update.busy) pollUpdate();
     };
+    async function pollUpdate() {
+        const st = await api('updateStatus').catch(() => null);
+        const el = $('#upd-prog'); if (!st || !el) return;
+        const p = st.prog || {};
+        el.innerHTML = p.phase === 'error' ? '<div class="bad small">' + esc(p.error) + '</div>' : st.busy ? '<div class="small" style="margin-top:8px">' + (p.phase === 'install' ? 'Wird installiert – D2 Nexus startet gleich neu …' : 'Lade herunter … ' + (p.pct === null || p.pct === undefined ? '' : p.pct + ' %')) + '</div><div class="bar gold"><i style="width:' + (p.pct || 0) + '%"></i></div>' : '';
+        if (st.busy) setTimeout(pollUpdate, 700);
+    }
 
     /* ---------- Ereignisse ---------- */
     document.addEventListener('click', async e => {
@@ -604,7 +704,22 @@
                     S.settings = await api('settings'); toast('Gespeichert.'); return PAGES.settings();
                 }
                 case 'st-clearsec': await api('saveSettings', { clearSecret: true }); return PAGES.settings();
-                case 'st-save2': applyTheme($('#st-theme').value); await api('saveSettings', { theme: $('#st-theme').value, lang: $('#st-lang').value, notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked } }); S.inv = null; S.cache = {}; toast('Gespeichert.'); return PAGES.settings();
+                case 'set-tab': S.cache.setTab = el.dataset.t; return PAGES.settings();
+                case 'st-general': {
+                    const langChanged = $('#st-lang').value !== S.settings.lang;
+                    applyTheme($('#st-theme').value);
+                    await api('saveSettings', { theme: $('#st-theme').value, lang: $('#st-lang').value, startPage: $('#st-start').value });
+                    await api('saveSystem', { hover: $('#sy-hover').checked, hoverDelay: Number($('#sy-hd').value), refresh: Number($('#sy-refresh').value) });
+                    if (langChanged) { S.inv = null; S.cache = { setTab: 'general' }; }
+                    toast('Gespeichert.'); setupRefresh(); return PAGES.settings();
+                }
+                case 'st-notify': await api('saveSettings', { notify: { xur: $('#st-n-xur').checked, reset: $('#st-n-reset').checked } }); toast('Gespeichert.'); return PAGES.settings();
+                case 'st-system': await api('saveSystem', { autostart: $('#sy-auto') ? $('#sy-auto').checked : false, tray: $('#sy-tray').checked, startMin: $('#sy-min').checked }); toast('Gespeichert.'); return PAGES.settings();
+                case 'st-upd': await api('updateCfg', { check: $('#up-check').checked, mode: $('#up-mode').value }); toast('Gespeichert.'); return PAGES.settings();
+                case 'upd-check': { el.disabled = true; const st = await api('updateCheck'); toast(st.available ? 'Version ' + st.version + ' ist verfügbar!' : 'Du hast die neueste Version (' + st.current + ').'); return PAGES.settings(); }
+                case 'upd-install': { const r = await api('updateInstall').catch(err => { toast(err.message, true); return null; }); if (r) toast(r.msg); pollUpdate(); return; }
+                case 'datadir': return api('openDataDir');
+                case 'restart': return api('restart');
             }
         } catch (err) { toast(err.message, true); }
     });
@@ -623,7 +738,7 @@
         if (e.altKey && /^[1-9]$/.test(e.key)) { const n = NAV.flatMap(([, items]) => items)[Number(e.key) - 1]; if (n) { e.preventDefault(); go(n[0]); } }
         if (!typing && e.key === '?') help();
         if (!typing && (e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.altKey) ghostSay(true);
-        if (e.key === 'Escape') { closeDetail(); if (S.page === 'inventory') renderInventory(); }
+        if (e.key === 'Escape') { hideHover(); closeDetail(); if (S.page === 'inventory') renderInventory(); }
         if (e.key === 'Enter' && e.target.id === 'ps-q') playerSearch();
         if ((e.ctrlKey || e.metaKey) && e.key === 'f' && S.page === 'inventory') { e.preventDefault(); $('#search').focus(); }
     });
@@ -631,7 +746,6 @@
     $('#search').addEventListener('input', () => { clearTimeout(st); st = setTimeout(() => { S.search = $('#search').value; if (S.page === 'inventory' && S.inv) renderInventory(); }, 150); });
 
     /* Ziehen & Ablegen im Inventar */
-    let dragId = null;
     document.addEventListener('dragstart', e => { const t = e.target.closest('.it[data-id]'); if (t) { dragId = t.dataset.id; e.dataTransfer.effectAllowed = 'move'; } });
     document.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d && dragId) { e.preventDefault(); d.classList.add('drop'); } });
     document.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('drop'); });
@@ -644,11 +758,27 @@
         action('Verschoben.', () => api('move', id, d.dataset.drop, e.shiftKey));
     });
 
+    /* ---------- Inventar automatisch neu laden ---------- */
+    let refreshTimer = null;
+    function setupRefresh() {
+        clearInterval(refreshTimer);
+        const m = S.settings && S.settings.system ? S.settings.system.refresh : 0;
+        if (!m) return;
+        refreshTimer = setInterval(async () => {
+            if (S.busy || document.hidden || !S.settings.loggedIn || S.page !== 'inventory') return;
+            try { await loadInv(true); renderInventory(); if (S.sel) openItem(S.sel); } catch (e) { /* nächstes Mal */ }
+        }, m * 60000);
+    }
+
     /* ---------- Start ---------- */
     (async () => {
         try { S.settings = await api('settings'); } catch (e) { S.settings = { hasApiKey: false, loggedIn: false }; }
         $('#ver').textContent = 'v' + (S.settings.version || '');
         applyTheme(S.settings.theme);
+        const tb = Number(new URLSearchParams(location.search).get('titlebar')) || 0;
+        if (tb) { document.documentElement.style.setProperty('--tb', tb + 'px'); document.body.classList.add('has-tb'); }
+        window.D2Nav = p => go(p);
+        setupRefresh();
         ghostSay(false); setInterval(() => ghostSay(true), 60000);
         setInterval(() => document.querySelectorAll('[data-count]').forEach(el => { el.textContent = until(el.dataset.count); }), 30000);
         if (S.settings.loggedIn) api('me').then(m => { S.me = m; renderNav(); }).catch(() => {});
