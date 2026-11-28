@@ -14,6 +14,7 @@
 - Every push to `main` runs the tests and publishes a release (`.github/workflows/release.yml`, tag `v<package.json version>`). Bump `version` for a new release; same version = files replaced.
 - Commit messages neutral.
 - Related: website `https://ghostnode-labs.dev` (repo ghostnode-labs/ghostenode), app VRC Nexus (ghostnode-labs/vrc_nexus), Discord bot (ghostnode-labs/node_discord).
+- **Design rules (owner, 2026-11-28): always follow the skills `apple-design` and `brand-guidelines`.** `apple-design` = Apple HIG as principles (readable text ≥ 12px, contrast ≥ 4.5:1 in every theme, hit targets ≥ 28px / 44px touch, visible focus, keyboard use, reduced motion/transparency/increased contrast respected, blur only on floating layers, one prominent action per view). `brand-guidelines` = only its principles applied to GhostNode's own identity: calm base colours, one primary accent plus at most two secondary accents, one heading font and one body font, text colour chosen by background. The Anthropic palette itself (#141413 / #faf9f5 / #b0aea5 / #e8e6dc, accents #d97757 orange, #6a9bcc blue, #788c5d green; Poppins headings / Lora body with Arial / Georgia fallback, fonts not bundled) exists only as the optional theme **"Warm"**; the GhostNode look (dark, cyan/gold) stays the default.
 
 ## What the parts do
 - `main.js` / `preload.js` – Electron main process and the IPC bridge (whitelist `METHODS` in `backend/app.js`).
