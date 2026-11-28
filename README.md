@@ -6,6 +6,10 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.10.1
+
+- **Masonry layout:** card grids no longer leave empty gaps under shorter cards; pages and the item inspector now use the full width.
+
 ### New in 0.10.0
 
 - **Settings use the full width** – two columns on wide windows.

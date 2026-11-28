@@ -1,7 +1,7 @@
 {
   "name": "d2-nexus",
   "productName": "D2 Nexus",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "D2 Nexus – Destiny-2-Begleiter von GhostNode: Inventar, Loadouts, Rüstungs-Optimierer, Woche, Triumphe, Sammlungen, Händler, Clan und Statistik.",
   "main": "main.js",
   "author": "GHOST NODE",
