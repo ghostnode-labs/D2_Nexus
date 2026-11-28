@@ -6,6 +6,10 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+### New in 0.10.2
+- **Design rules**: the interface now follows Apple's Human Interface Guidelines as principles (same base as the GhostNode website): text is at least 12 px, muted text reaches 4.5:1 contrast, one system UI font stack plus one monospace stack, hit targets of at least 28 px (44 px on touch), visible keyboard focus, icon-only buttons carry an `aria-label`, menu entries are reachable by keyboard, links in running text are underlined. Reduced motion, reduced transparency, increased contrast and forced colours are respected. Blur stays on the pop-up backdrop only. The D2 Nexus look (dark, cyan/gold) is unchanged.
+- **Optional theme "Warm"** (Settings, colour scheme): a light theme (#faf9f5 background, #141413 text, #e8e6dc cards, #b0aea5 borders, accents #d97757 / #6a9bcc / #788c5d). Text colours are darkened variants so everything stays at 4.5:1 or better. Headings use Poppins with Arial fallback, body text Lora with Georgia fallback (font lists only, nothing is bundled). The choice is stored in the settings (validated) and applied before the first paint, so there is no flicker. The default theme stays "Nexus".
+
 ### New in 0.10.1
 
 - **Masonry layout:** card grids no longer leave empty gaps under shorter cards; pages and the item inspector now use the full width.

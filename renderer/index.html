@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://www.bungie.net https://*.bungie.net https://images.contentstack.io https://*.contentstack.io data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
 <title>D2 Nexus</title>
 <link rel="stylesheet" href="app.css">
+<script src="theme-boot.js"></script>
 </head>
 <body>
 <div id="tb"><span>D2 NEXUS</span></div>
@@ -13,13 +14,13 @@
     <div class="brand"><span>D2</span><b>NEXUS</b><small>GHOSTNODE</small></div>
     <div id="me" class="me"></div>
     <nav id="nav"></nav>
-    <div class="ghost-box" data-act="ghost" title="Klick für den nächsten Spruch (Taste G)"><span class="ghost-ic">◆</span><span id="ghost"></span></div>
+    <div class="ghost-box" role="button" tabindex="0" data-act="ghost" title="Klick für den nächsten Spruch (Taste G)"><span class="ghost-ic">◆</span><span id="ghost"></span></div>
     <div class="side-foot"><span id="ver"></span></div>
   </aside>
   <main>
     <header id="top">
       <div><div class="crumb" id="crumb">D2 NEXUS</div><h1 id="title">Übersicht</h1></div>
-      <div class="top-right"><input id="search" type="search" placeholder="Suchen … (z. B. is:exotic power:>2000)" autocomplete="off"><button id="reload" class="btn ghost" title="Neu laden (F5)">⟳</button><button class="btn ghost" data-act="soc-toggle" data-tip="Freunde & Chat ein-/ausblenden (Taste F)">👥</button></div>
+      <div class="top-right"><input id="search" type="search" placeholder="Suchen … (z. B. is:exotic power:>2000)" autocomplete="off"><button id="reload" class="btn ghost" title="Neu laden (F5)" aria-label="Neu laden">⟳</button><button class="btn ghost" data-act="soc-toggle" aria-label="Freunde und Chat ein- oder ausblenden" data-tip="Freunde & Chat ein-/ausblenden (Taste F)">👥</button></div>
     </header>
     <section id="view"></section>
   </main>

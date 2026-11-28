@@ -44,8 +44,8 @@
     ];
     let ghostI = Math.floor(Math.random() * GHOST.length);
     function ghostSay(next) { if (next) ghostI = (ghostI + 1 + Math.floor(Math.random() * (GHOST.length - 1))) % GHOST.length; const g = document.getElementById('ghost'); if (g) g.textContent = GHOST[ghostI]; }
-    const THEMES = [['nexus', 'Nexus (Cyan)'], ['solar', 'Solar'], ['arc', 'Arkus'], ['void', 'Leere'], ['stasis', 'Stasis'], ['strand', 'Strang'], ['prism', 'Prisma']];
-    function applyTheme(t) { document.documentElement.dataset.theme = THEMES.some(x => x[0] === t) ? t : 'nexus'; }
+    const THEMES = [['nexus', 'Nexus (Cyan)'], ['solar', 'Solar'], ['arc', 'Arkus'], ['void', 'Leere'], ['stasis', 'Stasis'], ['strand', 'Strang'], ['prism', 'Prisma'], ['warm', 'Warm (hell)']];
+    function applyTheme(t) { const v = THEMES.some(x => x[0] === t) ? t : 'nexus'; document.documentElement.dataset.theme = v; try { localStorage.setItem('d2n-theme', v); } catch (e) { /* ohne Speicher */ } }
     const dailyReset = () => { const n = new Date(); const d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), 17)); if (d <= n) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
 
     async function api(name, ...args) {
@@ -67,7 +67,7 @@
 
     /* ---------- Navigation ---------- */
     function renderNav() {
-        $('#nav').innerHTML = NAV.map(([sec, items]) => '<div class="nav-sec">' + esc(sec) + '</div>' + items.map(([k, ic, n]) => '<div class="nav-i' + (S.page === k ? ' on' : '') + '" data-act="go" data-p="' + k + '" data-tip="' + esc(NAV_TIPS[k] || '') + '"><span class="ic">' + ic + '</span>' + esc(n) + '</div>').join('')).join('');
+        $('#nav').innerHTML = NAV.map(([sec, items]) => '<div class="nav-sec">' + esc(sec) + '</div>' + items.map(([k, ic, n]) => '<div class="nav-i' + (S.page === k ? ' on' : '') + '" role="button" tabindex="0"' + (S.page === k ? ' aria-current="page"' : '') + ' data-act="go" data-p="' + k + '" data-tip="' + esc(NAV_TIPS[k] || '') + '"><span class="ic">' + ic + '</span>' + esc(n) + '</div>').join('')).join('');
         const m = S.me;
         const em = S.emblem;
         $('#me').classList.toggle('has-emblem', !!(m && em && em.bg));
@@ -199,7 +199,7 @@
         const chars = S.chars.characters;
         const owner = i.owner === 'vault' ? 'Tresor' : (chars.find(c => c.id === i.owner) || {}).className;
         const statNames = S.inv.statNames || {};
-        let h = '<div class="dt-head t' + i.tier + '"><button class="x" data-act="close">✕</button><h3>' + esc(i.name) + '</h3><div class="small">' + esc(i.type) + ' · ' + esc(i.tierName) + (i.damageName ? ' · ' + esc(i.damageName) : '') + '</div>'
+        let h = '<div class="dt-head t' + i.tier + '"><button class="x" data-act="close" aria-label="Schließen">✕</button><h3>' + esc(i.name) + '</h3><div class="small">' + esc(i.type) + ' · ' + esc(i.tierName) + (i.damageName ? ' · ' + esc(i.damageName) : '') + '</div>'
             + (i.power ? '<div style="font-size:1.8rem;font-weight:700;margin-top:4px">✦ ' + i.power + '</div>' : '') + '</div><div class="dt-body">';
         h += '<button class="btn small" style="margin-bottom:8px" data-act="ipop" data-hash="' + i.hash + '" data-iid="' + esc(i.id) + '">⤢ Großansicht · alle Perks</button>';
         h += '<div class="muted small">Ort: ' + esc(owner) + (i.equipped ? ' · ausgerüstet' : '') + (i.crafted ? ' · gefertigt' : '') + (i.masterwork ? ' · Meisterwerk' : '') + '</div>';
@@ -310,7 +310,7 @@
         const on = SOC.people ? SOC.people.filter(p => p.online).length : 0;
         let h = '<div class="soc-tabs"><button class="' + (SOC.tab === 'friends' ? 'on' : '') + '" data-act="soc-tab" data-t="friends" data-tip="Bungie-Freunde und Clan">👥 Freunde' + (SOC.people ? ' (' + on + ')' : '') + '</button>'
             + '<button class="' + (SOC.tab === 'chat' ? 'on' : '') + '" data-act="soc-tab" data-t="chat" data-tip="Clan-Chat und Direktnachrichten mit D2-Nexus-Nutzern">💬 Chat' + (socUnread() ? '<span class="badge">' + socUnread() + '</span>' : '') + '</button>'
-            + '<button style="flex:0 0 34px" data-act="soc-hide" data-tip="Leiste ausblenden (Taste F)">»</button></div><div class="soc-body">';
+            + '<button style="flex:0 0 34px" data-act="soc-hide" aria-label="Leiste ausblenden" data-tip="Leiste ausblenden (Taste F)">»</button></div><div class="soc-body">';
         if (!S.settings || !S.settings.loggedIn) h += '<div class="empty small">Mit Bungie anmelden, um Freunde und Chat zu sehen.<br><br><button class="btn small" data-act="login">Anmelden</button></div>';
         else if (SOC.tab === 'friends') h += friendsHtml();
         else h += chatHtml();
@@ -414,7 +414,7 @@
         out += '<div class="ptitle" style="margin-top:18px">// Loadouts im Spiel</div>';
         if (game.error) out += '<div class="panel muted">' + esc(game.error) + '</div>';
         else out += '<div class="grid">' + chars.map(c => '<div class="panel"><div class="ptitle">// ' + esc(c.className) + '</div><div class="list">' + (game.loadouts[c.id] || []).map(l => '<div class="li">' + (l.icon ? '<img src="' + esc(img(l.icon)) + '" style="background:url(\'' + esc(img(l.color)) + '\') center/cover">' : '<div style="width:36px"></div>') + '<div class="grow"><div class="n">' + esc(l.empty ? 'Leerer Platz ' + (l.index + 1) : (l.name || 'Loadout ' + (l.index + 1))) + '</div><div class="muted small">' + esc(l.items.slice(0, 4).map(i => i.name).join(', ')) + '</div></div>'
-            + (l.empty ? '' : '<button class="btn small" data-act="glo-eq" data-c="' + esc(c.id) + '" data-i="' + l.index + '">Anlegen</button>') + '<button class="btn ghost small" data-act="glo-snap" data-c="' + esc(c.id) + '" data-i="' + l.index + '" title="Aktuelle Ausrüstung hier speichern">⤓</button>' + (l.empty ? '' : '<button class="btn ghost small" data-act="glo-clear" data-c="' + esc(c.id) + '" data-i="' + l.index + '" title="Leeren">✕</button>') + '</div>').join('') + '</div></div>').join('') + '</div>';
+            + (l.empty ? '' : '<button class="btn small" data-act="glo-eq" data-c="' + esc(c.id) + '" data-i="' + l.index + '">Anlegen</button>') + '<button class="btn ghost small" data-act="glo-snap" data-c="' + esc(c.id) + '" data-i="' + l.index + '" title="Aktuelle Ausrüstung hier speichern">⤓</button>' + (l.empty ? '' : '<button class="btn ghost small" data-act="glo-clear" data-c="' + esc(c.id) + '" data-i="' + l.index + '" title="Leeren" aria-label="Leeren">✕</button>') + '</div>').join('') + '</div></div>').join('') + '</div>';
         view(out);
     };
 
@@ -488,8 +488,8 @@
         const c = await api('checklist');
         const done = new Set(c.done);
         view('<div class="panel"><div class="ptitle">// Diese Woche <span class="muted small">leert sich beim Reset (' + esc(until(c.week)) + ')</span></div><div class="list">'
-            + c.items.map(i => '<label class="li" style="cursor:pointer"><input type="checkbox" data-act="ck-toggle" data-id="' + esc(i.id) + '"' + (done.has(i.id) ? ' checked' : '') + '><div class="grow n" style="' + (done.has(i.id) ? 'text-decoration:line-through;opacity:.6' : '') + '">' + esc(i.text) + '</div><button class="btn ghost small" data-act="ck-del" data-id="' + esc(i.id) + '">✕</button></label>').join('')
-            + '</div><div class="row" style="margin-top:10px"><input id="ck-new" placeholder="Neuer Punkt, z. B. „Dungeon mit Clan“" style="flex:1" maxlength="80"><button class="btn" data-act="ck-add">＋</button></div>'
+            + c.items.map(i => '<label class="li" style="cursor:pointer"><input type="checkbox" data-act="ck-toggle" data-id="' + esc(i.id) + '"' + (done.has(i.id) ? ' checked' : '') + '><div class="grow n" style="' + (done.has(i.id) ? 'text-decoration:line-through;opacity:.6' : '') + '">' + esc(i.text) + '</div><button class="btn ghost small" data-act="ck-del" aria-label="Punkt löschen" data-id="' + esc(i.id) + '">✕</button></label>').join('')
+            + '</div><div class="row" style="margin-top:10px"><input id="ck-new" placeholder="Neuer Punkt, z. B. „Dungeon mit Clan“" style="flex:1" maxlength="80"><button class="btn" data-act="ck-add" aria-label="Punkt hinzufügen">＋</button></div>'
             + (done.size === c.items.length && c.items.length ? '<div class="ok" style="margin-top:10px">🎉 Alles erledigt – gute Woche, Hüter!</div>' : '') + '</div>');
         if (done.size === c.items.length && c.items.length) confetti();
     };
@@ -751,7 +751,7 @@
         const sub = [d.type, TIER_N[d.tier] || d.tierName, d.damageName && (DMG_IC[d.damage] || '') + ' ' + d.damageName, d.ammo && '🔫 ' + d.ammo, d.armor && d.className].filter(Boolean).map(esc).join(' · ');
         let h = '<div class="ipop t' + (d.tier || 5) + '" role="dialog" aria-label="' + esc(d.name) + '">'
             + '<div class="ip-head"' + (d.screenshot ? ' style="background-image:linear-gradient(90deg, rgba(8,10,16,.95) 30%, rgba(8,10,16,.55)), url(\'' + esc(img(d.screenshot)).replace(/'/g, '') + '\')"' : '') + '>'
-            + '<button class="x" data-act="ipop-close" title="Schließen (Esc)">✕</button>'
+            + '<button class="x" data-act="ipop-close" title="Schließen (Esc)" aria-label="Schließen">✕</button>'
             + '<div class="ip-icon" style="background-image:url(\'' + esc(img(d.icon)) + '\')">' + (d.watermark ? '<i style="background-image:url(\'' + esc(img(d.watermark)) + '\')"></i>' : '') + '</div>'
             + '<div class="ip-title"><h2>' + esc(d.name) + '</h2><div class="ip-sub">' + sub + '</div>'
             + (d.power ? '<div class="ip-power">✦ ' + d.power + (d.instFrom === 'other' ? ' <small>(dieses Exemplar)</small>' : d.instFrom === 'mine' ? ' <small>(dein Exemplar)</small>' : '') + '</div>' : '')
@@ -875,7 +875,7 @@
         $('#cmp-res').innerHTML = '<div class="loading">Vergleiche …</div>';
         const r = await api('compare', S.cmpList);
         const cols = r.items.length;
-        $('#cmp-res').innerHTML = '<div class="panel" style="overflow:auto"><table class="t cmp"><tr><th></th>' + r.items.map((i, k) => '<th><div class="row" style="gap:8px">' + popTile({ ...i, tier: 5 }) + '<div><div class="n">' + esc(i.name) + '</div><div class="muted small">' + esc(i.type) + (i.power ? ' · ✦ ' + i.power : '') + (i.id ? ' · eigenes' : '') + '</div></div><button class="btn ghost small" data-act="cmp-rm" data-k="' + k + '" title="Entfernen">✕</button></div></th>').join('') + '</tr>'
+        $('#cmp-res').innerHTML = '<div class="panel" style="overflow:auto"><table class="t cmp"><tr><th></th>' + r.items.map((i, k) => '<th><div class="row" style="gap:8px">' + popTile({ ...i, tier: 5 }) + '<div><div class="n">' + esc(i.name) + '</div><div class="muted small">' + esc(i.type) + (i.power ? ' · ✦ ' + i.power : '') + (i.id ? ' · eigenes' : '') + '</div></div><button class="btn ghost small" data-act="cmp-rm" data-k="' + k + '" title="Entfernen" aria-label="Entfernen">✕</button></div></th>').join('') + '</tr>'
             + r.rows.map(row => '<tr><td class="muted">' + esc(row.name) + '</td>' + row.values.map(v => '<td>' + (v === null ? '<span class="muted">–</span>' : '<div class="cmp-v' + (row.best !== null && v === row.best ? ' best' : '') + '"><div class="bar"><i style="width:' + pct(v, row.max) + '%"></i></div><b>' + v + '</b></div>') + '</td>').join('') + '</tr>').join('')
             + (r.items.some(i => i.perks.length) ? '<tr><td class="muted">Perks</td>' + r.items.map(i => '<td class="small">' + esc(i.perks.join(' · ') || '–') + '</td>').join('') + '</tr>' : '')
             + '</table>' + (cols < 2 ? '<div class="muted small" style="margin-top:8px">Füge noch etwas hinzu, um zu vergleichen.</div>' : '') + '</div>';
@@ -1320,6 +1320,7 @@
         } catch (err) { toast(err.message, true); }
     });
     document.addEventListener('keydown', e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); return; }
         if (e.key === 'F5') { e.preventDefault(); $('#reload').click(); }
         const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
         if (e.altKey && /^[1-9]$/.test(e.key)) { const n = NAV.flatMap(([, items]) => items)[Number(e.key) - 1]; if (n) { e.preventDefault(); go(n[0]); } }

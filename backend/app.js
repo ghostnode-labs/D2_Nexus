@@ -18,6 +18,7 @@ const { Market } = require('./market');
 const I = require('./insights');
 
 const VERSION = require('../package.json').version;
+const THEMES = ['nexus', 'solar', 'arc', 'void', 'stasis', 'strand', 'prism', 'warm'];
 const DEFAULT_REDIRECT = 'https://ghostnode-labs.dev/d2-callback';
 const TAGS = ['favorit', 'behalten', 'pvp', 'pve', 'zerlegen', 'archiv'];
 
@@ -75,7 +76,7 @@ class D2NexusApp {
             version: VERSION, apiKey: c.apiKey ? c.apiKey.slice(0, 4) + '…' + c.apiKey.slice(-4) : '', hasApiKey: !!c.apiKey,
             clientId: c.clientId, hasSecret: !!c.clientSecret, redirect: c.redirect, lang: this.manifest.lang,
             loggedIn: this.bungie.loggedIn(), notify: { daily: false, post: false, ...this.store.get('notify', { xur: true, reset: true, clan: false }) },
-            theme: this.store.get('theme', 'nexus'), startPage: this.store.get('startPage', 'home'),
+            theme: THEMES.includes(this.store.get('theme', 'nexus')) ? this.store.get('theme', 'nexus') : 'nexus', startPage: this.store.get('startPage', 'home'),
             system: this.system(), update: this.updater.status()
         };
     }
@@ -94,7 +95,7 @@ class D2NexusApp {
         if (typeof s.redirect === 'string') { const r = s.redirect.trim(); if (r && !/^https:\/\/[^\s]+$/.test(r)) throw new BungieError('Die Weiterleitungs-URL muss mit https:// beginnen.', 'bad'); this.store.set('redirect', r || null); }
         if (typeof s.lang === 'string') { this.manifest.setLang(s.lang); this.store.set('lang', this.manifest.lang); }
         if (s.notify && typeof s.notify === 'object') this.store.set('notify', { xur: !!s.notify.xur, reset: !!s.notify.reset, clan: !!s.notify.clan, friends: !!s.notify.friends, daily: !!s.notify.daily, post: !!s.notify.post });
-        if (typeof s.theme === 'string') this.store.set('theme', s.theme.slice(0, 20));
+        if (typeof s.theme === 'string' && THEMES.includes(s.theme)) this.store.set('theme', s.theme);
         if (typeof s.startPage === 'string') this.store.set('startPage', s.startPage.slice(0, 20));
         return this.settings();
     }
