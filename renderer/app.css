@@ -262,7 +262,7 @@ body.has-tb #tb span::before { content: '◆ '; color: var(--cyan); }
 /* ===== Waffen- & Rüstungs-Popup ===== */
 .ipop-back { position: fixed; inset: 0; z-index: 200; background: rgba(3, 5, 9, .72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 24px; animation: ipFade .15s ease-out; }
 @keyframes ipFade { from { opacity: 0; } }
-.ipop { width: min(1060px, 100%); max-height: calc(100vh - 48px); overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-top: 3px solid var(--legendary); border-radius: 8px; box-shadow: 0 20px 70px rgba(0, 0, 0, .7); animation: ipPop .18s ease-out; }
+.ipop { width: 100%; max-height: calc(100vh - 48px); overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-top: 3px solid var(--legendary); border-radius: 8px; box-shadow: 0 20px 70px rgba(0, 0, 0, .7); animation: ipPop .18s ease-out; }
 .ipop.t6 { border-top-color: var(--exotic); box-shadow: 0 20px 70px rgba(0, 0, 0, .7), 0 0 40px rgba(206, 174, 51, .15); } .ipop.t4 { border-top-color: var(--rare); }
 @keyframes ipPop { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 .ip-head { position: relative; display: flex; gap: 18px; align-items: flex-start; padding: 22px 24px; background: linear-gradient(90deg, rgba(8, 10, 16, .95), rgba(8, 10, 16, .7)) center/cover; min-height: 150px; }
@@ -325,3 +325,8 @@ table.cmp th { vertical-align: top; min-width: 170px; text-transform: none; lett
 .pal-i .muted { margin-left: auto; }
 .pal-i:hover, .pal-i.on { background: var(--cyan-bg); }
 .it.coll-only { opacity: .75; }
+
+/* Mauerwerk-Raster (masonry.js): feine Zeilen, jede Karte belegt so viele, wie sie hoch ist → keine Lücken unter kürzeren Karten */
+.nxm-on { grid-auto-rows: 4px !important; row-gap: 0 !important; align-items: start !important; }
+.nxm-on > * { align-self: start !important; }
+.nxm-on.nxm-dense { grid-auto-flow: row dense !important; }

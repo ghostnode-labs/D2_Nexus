@@ -487,7 +487,7 @@
     PAGES.checklist = async () => {
         const c = await api('checklist');
         const done = new Set(c.done);
-        view('<div class="panel" style="max-width:640px"><div class="ptitle">// Diese Woche <span class="muted small">leert sich beim Reset (' + esc(until(c.week)) + ')</span></div><div class="list">'
+        view('<div class="panel"><div class="ptitle">// Diese Woche <span class="muted small">leert sich beim Reset (' + esc(until(c.week)) + ')</span></div><div class="list">'
             + c.items.map(i => '<label class="li" style="cursor:pointer"><input type="checkbox" data-act="ck-toggle" data-id="' + esc(i.id) + '"' + (done.has(i.id) ? ' checked' : '') + '><div class="grow n" style="' + (done.has(i.id) ? 'text-decoration:line-through;opacity:.6' : '') + '">' + esc(i.text) + '</div><button class="btn ghost small" data-act="ck-del" data-id="' + esc(i.id) + '">✕</button></label>').join('')
             + '</div><div class="row" style="margin-top:10px"><input id="ck-new" placeholder="Neuer Punkt, z. B. „Dungeon mit Clan“" style="flex:1" maxlength="80"><button class="btn" data-act="ck-add">＋</button></div>'
             + (done.size === c.items.length && c.items.length ? '<div class="ok" style="margin-top:10px">🎉 Alles erledigt – gute Woche, Hüter!</div>' : '') + '</div>');
@@ -566,7 +566,7 @@
         const s = await api('season');
         if (!s.season) return view('<div class="panel empty">Keine Saison-Daten.</div>');
         const pct = s.progress ? Math.round(s.progress.into / Math.max(1, s.progress.next) * 100) : 0;
-        view('<div class="panel" style="max-width:640px"><div class="ptitle">// ' + esc(s.season.name) + '</div>' + kv('Saison-Nummer', s.season.number) + kv('Läuft bis', dt(s.season.end)) + kv('Noch', until(s.season.end)) + (s.pass ? kv('Saisonpass', s.pass.name) : '') + kv('Rang', s.rank)
+        view('<div class="panel"><div class="ptitle">// ' + esc(s.season.name) + '</div>' + kv('Saison-Nummer', s.season.number) + kv('Läuft bis', dt(s.season.end)) + kv('Noch', until(s.season.end)) + (s.pass ? kv('Saisonpass', s.pass.name) : '') + kv('Rang', s.rank)
             + (s.progress ? '<div class="small muted" style="margin-top:10px">Bis zum nächsten Rang: ' + num(s.progress.into) + ' / ' + num(s.progress.next) + ' XP</div><div class="bar gold" style="margin-top:4px"><i style="width:' + pct + '%"></i></div>' : '') + '</div>');
     };
 
@@ -678,7 +678,7 @@
         fillEmblems(r.friends, updateEmbDom);
     };
     PAGES.search = async () => {
-        view('<div class="panel" style="max-width:720px"><div class="row"><input id="ps-q" placeholder="Bungie-Name, z. B. Hüter#1234" style="flex:1"><button class="btn" data-act="ps-go">Suchen</button></div><div id="ps-res" style="margin-top:12px"></div></div>');
+        view('<div class="panel"><div class="row"><input id="ps-q" placeholder="Bungie-Name, z. B. Hüter#1234" style="flex:1"><button class="btn" data-act="ps-go">Suchen</button></div><div id="ps-res" style="margin-top:12px"></div></div>');
         $('#ps-q').focus();
     };
     async function playerSearch() {
@@ -1085,7 +1085,7 @@
                 + '<div class="panel" style="margin-top:14px" id="gr-panel"><div class="ptitle">// ⭐ God-Rolls & gute Rolls</div><div class="muted small">Lade …</div></div>';
         } else if (tab === 'gn') {
             const g = await api('gnStatus').catch(() => ({ connected: false }));
-            out += '<div class="panel" style="max-width:720px"><div class="ptitle">// GhostNode-Konto</div>'
+            out += '<div class="panel"><div class="ptitle">// GhostNode-Konto</div>'
                 + (g.connected ? '<p>✔ Verbunden als <b>' + esc(g.user ? g.user.name : '?') + '</b>' + (g.admin ? ' <span class="tag on">Admin</span>' : '') + '</p><div class="row"><button class="btn ghost" data-act="gn-refresh">⟳ Rechte neu prüfen</button><button class="btn bad" data-act="gn-logout">Abmelden</button></div>'
                     : '<p>Melde dich mit deinem Konto von <b>ghostnode-labs.dev</b> an – im Browser, mit dem normalen Login (inkl. Zwei-Faktor). Die Anmeldung bleibt verschlüsselt gespeichert, bis du dich abmeldest.</p><button class="btn gold" data-act="gn-login">◈ Mit GhostNode anmelden</button>')
                 + '<p class="muted small" style="margin-top:12px">Wofür? Plugins mit dem Recht „GhostNode-Konto“ (z. B. das Admin-Panel) nutzen diese Anmeldung – in D2 Nexus und VRC Nexus gleich. Admin-Rechte prüft die Website bei jeder Anfrage selbst. Widerrufen geht auch auf der Website unter „API-Schlüssel“.</p></div>';
@@ -1410,7 +1410,7 @@
         const a = document.activeElement;
         if (!force && a && a.classList && a.classList.contains('pl-in') && a.type !== 'checkbox') return;   // nicht beim Tippen neu zeichnen
         PLUG.uiJson = j;
-        view('<div class="panel" style="max-width:900px">' + (p.status !== 'running' ? '<div class="' + (p.error ? 'bad' : 'muted') + ' small" style="margin-bottom:8px">' + esc(p.error || ({ starting: 'startet …', stopped: 'gestoppt' }[p.status] || p.status)) + '</div>' : '')
+        view('<div class="panel">' + (p.status !== 'running' ? '<div class="' + (p.error ? 'bad' : 'muted') + ' small" style="margin-bottom:8px">' + esc(p.error || ({ starting: 'startet …', stopped: 'gestoppt' }[p.status] || p.status)) + '</div>' : '')
             + (p.ui.length ? blocksHtml(id, p.ui) : '<div class="muted">Dieses Plugin zeigt keine Oberfläche.</div>') + '</div>');
     }
 
@@ -1433,7 +1433,7 @@
         } else if (PLUG.tab === 'market') {
             out += '<div class="row" style="margin-bottom:10px"><input id="pl-q" placeholder="Suchen …" value="' + esc(PLUG.q) + '" style="flex:1"><button class="btn ghost" data-act="pl-mreload">⟳</button></div><div id="pl-market"><div class="loading">Lade Marktplatz …</div></div>';
         } else {
-            out += '<div class="panel" style="max-width:640px"><p>Eine <code>.nxp</code>-Datei auswählen – vor der Installation siehst du Name, Autor und die verlangten Rechte.</p><input type="file" id="pl-file" accept=".nxp,.zip"><p class="muted small">Plugins selbst bauen: Format und Schnittstelle wie bei VRC Nexus (docs/PLUGINS.md), mit <code>"apps": ["d2"]</code> oder <code>["vrc","d2"]</code>.</p></div>';
+            out += '<div class="panel"><p>Eine <code>.nxp</code>-Datei auswählen – vor der Installation siehst du Name, Autor und die verlangten Rechte.</p><input type="file" id="pl-file" accept=".nxp,.zip"><p class="muted small">Plugins selbst bauen: Format und Schnittstelle wie bei VRC Nexus (docs/PLUGINS.md), mit <code>"apps": ["d2"]</code> oder <code>["vrc","d2"]</code>.</p></div>';
         }
         view(out + '<div id="pl-dlg"></div>');
         if (PLUG.tab === 'market') renderMarket(false);
