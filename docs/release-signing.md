@@ -1,8 +1,8 @@
 # Release signing for app updates (D2 Nexus)
 
 Since 0.11 D2 Nexus installs an update **only** if the downloaded file carries a valid
-Ed25519 signature made with the GhostNode release key. Windows code signing (SignPath /
-Authenticode) stays as it is – this is an additional check done by the app itself.
+Ed25519 signature made with the GhostNode release key. The check is done by the app itself and
+does not depend on Windows code signing (the D2 Nexus files are not Authenticode-signed yet).
 
 ## How it works
 
