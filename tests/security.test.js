@@ -32,7 +32,8 @@ test('Update-Signatur: Rundlauf und jede Abweichung wird abgelehnt', () => {
     assert.strictEqual(S.verify(sig, f, k.pub), true);
     for (const [key, val] of [['version', '0.10.9'], ['file', 'D2-Nexus-0.11.0-portable.exe'], ['size', 78], ['sha256', sha('b')], ['app', 'vrc-nexus']]) assert.throws(() => S.verify(sig, { ...f, [key]: val }, k.pub), /abgelehnt/);
     assert.throws(() => S.verify(sig, f, pair().pub), /Signatur ist ungültig/);
-    assert.throws(() => S.verify(sig, f), /kein Prüfschlüssel/, 'Platzhalter → nie installieren');
+    assert.throws(() => S.verify(sig, f, S.PLACEHOLDER), /kein Prüfschlüssel/, 'Platzhalter → nie installieren');
+    if (S.pinned()) assert.throws(() => S.verify(sig, f), /Signatur ist ungültig/, 'eingebauter Schlüssel lehnt Test-Signaturen ab');
 });
 
 test('Update-Download: nur mit gültiger Signatur, sonst gelöscht', async () => {
