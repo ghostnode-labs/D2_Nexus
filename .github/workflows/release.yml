@@ -1,10 +1,13 @@
 name: D2 Nexus – Tests & Release
 
-# Jeder Push auf main: Tests, dann Windows- und Linux-Build und GitHub-Release „v<package.json version>“.
+# Jeder Push auf main (oder ein Tag „v*“): Tests, dann Windows- und Linux-Build und GitHub-Release „v<package.json version>“.
 # Gleiche Version = Dateien im Release werden ersetzt. Neue Version = package.json „version“ erhöhen.
+# Andere Zweige bauen nie ein Release; „Run workflow“ von Hand läuft nur auf main/Tags (Bedingung am Job „test“).
+# Jede Release-Datei bekommt eine Ed25519-Signatur „<Datei>.sig“ (Secret UPDATE_SIGNING_KEY, docs/release-signing.md).
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -12,21 +15,24 @@ permissions:
 
 jobs:
   test:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with:
           node-version: '22'
       - name: Tests (ohne Electron)
         run: npm test
+      - name: Update-Schlüssel eingetragen?
+        run: node scripts/update-sign.js --check
 
   build-windows:
     needs: test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with:
           node-version: '22'
       - run: npm ci
@@ -41,7 +47,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --win portable nsis --publish never
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: win
           path: dist/*.exe
@@ -51,8 +57,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with:
           node-version: '22'
       - run: npm ci
@@ -65,7 +71,7 @@ jobs:
         run: node scripts/builtin.js
       - name: Linux bauen (AppImage + tar.gz)
         run: npx electron-builder --linux AppImage tar.gz --publish never
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: linux
           path: |
@@ -77,11 +83,18 @@ jobs:
     needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           path: out
           merge-multiple: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: '22'
+      - name: Update-Signaturen erstellen (Ed25519, <Datei>.sig)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/update-sign.js --version "$(node -p "require('./package.json').version")" out/*.exe out/*.AppImage out/*.tar.gz
       - name: GitHub-Release anlegen / aktualisieren
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
