@@ -14,7 +14,7 @@
     "dist:linux": "electron-builder --linux AppImage tar.gz"
   },
   "devDependencies": {
-    "electron": "38.4.0",
+    "electron": "45.5.0",
     "electron-builder": "26.0.12"
   },
   "build": {
