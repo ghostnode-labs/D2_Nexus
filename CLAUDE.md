@@ -9,6 +9,7 @@
 - **Layout: always use the full width between the sidebars** (no max-width containers). **Basic rule: windows and pop-ups always sit between the sidebars (sidebar | content | sidebar)** – sidebars stay visible (owner, 2026-11-28).
 - Tests with mocks only, never against real Bungie accounts: `npm test` (node:test). Fixtures in `tests/fixture.js`.
 - Do not copy code or design from other Destiny tools (DIM, Ishtar, Braytech, light.gg …); own implementation, own design.
+- **Own code (owner, 2026-11-29 – general rule):** the main part of the code is written independently for GhostNode Labs. GitHub and other public sources only for research, analysis and orientation (algorithms, approaches, architecture, how something works). Not allowed: copying foreign code unchecked, taking whole modules/functions, renaming or slightly changing foreign projects to pass them off as own, code of unclear origin or licence. External libraries/frameworks are allowed when the licence is checked and documented, its terms are kept and the dependency is listed in the project docs. When a public project was studied, name it in a comment at the new code (origin traceable).
 - UI texts German; README in English with "### New in X".
 - Renderer: no inline scripts (CSP), all clicks via `data-act`; IPC only through the whitelist `METHODS` in `backend/app.js`.
 - Every push to `main` runs the tests and publishes a release (`.github/workflows/release.yml`, tag `v<package.json version>`). Bump `version` for a new release; same version = files replaced.
