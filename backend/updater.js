@@ -2,7 +2,8 @@
 /*
  * Auto-Update über GitHub-Releases (Tag „v<Version>“) – wie bei VRC Nexus.
  * Windows: Installer still ausführen bzw. portable EXE ersetzen; Linux-AppImage: Datei ersetzen und neu starten.
- * Das eigentliche Herunterladen/Installieren macht der Hauptprozess (host.installUpdate).
+ * Das eigentliche Herunterladen/Installieren macht der Hauptprozess (host.installUpdate) – nur nach geprüfter
+ * Ed25519-Signatur der Datei („<Datei>.sig“, backend/updsig.js).
  */
 const REPO = 'ghostnode-labs/d2_nexus';
 const VERSION = require('../package.json').version;
@@ -54,9 +55,12 @@ class Updater {
             const m = String(r.tag_name || '').match(/^v(\d+\.\d+\.\d+)$/);
             if (!m || r.draft || r.prerelease) continue;
             // nur Releases, deren Datei für dieses Gerät schon hochgeladen ist
-            const asset = (r.assets || []).find(a => need.test(String(a.name)) && (!a.state || a.state === 'uploaded') && /^https:\/\//.test(String(a.browser_download_url)));
-            if (this.kind !== 'manual' && !asset) continue;
-            if (!best || newer(m[1], best.version)) best = { version: m[1], notes: String(r.body || '').slice(0, 4000), page: String(r.html_url || ''), published: String(r.published_at || ''), asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size } : null };
+            const up = a => (!a.state || a.state === 'uploaded') && /^https:\/\//.test(String(a.browser_download_url));
+            const asset = (r.assets || []).find(a => need.test(String(a.name)) && !/\.sig$/i.test(String(a.name)) && up(a));
+            // Signatur „<Datei>.sig“ (backend/updsig.js): ohne sie wird nichts automatisch installiert
+            const sig = asset ? (r.assets || []).find(a => String(a.name) === String(asset.name) + '.sig' && up(a)) : null;
+            if (this.kind !== 'manual' && !(asset && sig)) continue;
+            if (!best || newer(m[1], best.version)) best = { version: m[1], notes: String(r.body || '').slice(0, 4000), page: String(r.html_url || ''), published: String(r.published_at || ''), asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size, sig: sig ? sig.browser_download_url : '' } : null };
         }
         const out = { checked: new Date().toISOString(), current: VERSION, ...(best || { version: VERSION }), available: !!(best && newer(best.version, VERSION)) };
         this.store.set('upd.last', out);
@@ -69,13 +73,15 @@ class Updater {
     }
 
     async install() {
-        const st = this.status();
+        let st = this.status();
         if (!st.available) throw new Error('Du hast schon die neueste Version (' + VERSION + ').');
         if (!st.canInstall || !st.asset) throw new Error('Automatisch installieren geht hier nicht – bitte von der Release-Seite laden: ' + (st.page || 'GitHub'));
         if (this.busy) throw new Error('Update läuft schon …');
+        if (!st.asset.sig) { st = await this.check(); }   // gespeicherter Stand ohne Signatur-Adresse → neu suchen
+        if (!st.available || !st.asset || !st.asset.sig) throw new Error('Dieses Update ist (noch) nicht signiert und wird darum nicht automatisch installiert – bitte später erneut versuchen oder von der Release-Seite laden: ' + (st.page || 'GitHub'));
         this.busy = true; this.prog = { phase: 'download', got: 0, total: st.asset.size || 0, pct: 0 };
         try {
-            await this.host.installUpdate(st.asset, this.kind, (got, total) => { this.prog = { phase: 'download', got, total, pct: total ? Math.min(100, Math.round(got / total * 100)) : null }; });
+            await this.host.installUpdate(st.asset, this.kind, (got, total) => { this.prog = { phase: 'download', got, total, pct: total ? Math.min(100, Math.round(got / total * 100)) : null }; }, st.version);
             this.prog = { phase: 'install', pct: 100 };
             return { msg: 'Update auf ' + st.version + ' wird installiert – D2 Nexus startet gleich neu.' };
         } catch (e) { this.busy = false; this.prog = { phase: 'error', error: e.message }; throw e; }

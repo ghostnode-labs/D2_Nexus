@@ -334,10 +334,10 @@ test('0.3: Versionsvergleich', () => {
 
 test('0.3: Updater findet passende Datei, ignoriert Vorabversionen und unfertige Releases', async () => {
     const { store } = appWithMock();
-    const fetch = async () => ({ ok: true, status: 200, json: async () => relList([{ name: 'D2-Nexus-99.0.0-Setup.exe', browser_download_url: 'https://x/n.exe', size: 9, state: 'uploaded' }]) });
+    const fetch = async () => ({ ok: true, status: 200, json: async () => relList([{ name: 'D2-Nexus-99.0.0-Setup.exe', browser_download_url: 'https://x/n.exe', size: 9, state: 'uploaded' }, { name: 'D2-Nexus-99.0.0-Setup.exe.sig', browser_download_url: 'https://x/n.exe.sig', size: 1, state: 'uploaded' }]) });
     const u = new Updater({ store, fetch, kind: 'setup', host: { installUpdate: async () => {} } });
     const st = await u.check();
-    assert.strictEqual(st.version, '99.0.0'); assert.ok(st.available); assert.strictEqual(st.asset.url, 'https://x/n.exe'); assert.ok(st.canInstall);
+    assert.strictEqual(st.version, '99.0.0'); assert.ok(st.available); assert.strictEqual(st.asset.url, 'https://x/n.exe'); assert.strictEqual(st.asset.sig, 'https://x/n.exe.sig'); assert.ok(st.canInstall);
     // portable: im Release fehlt die Datei → älteres Release ohne portable auch nicht → kein Update
     const p = new Updater({ store, fetch, kind: 'portable' });
     const sp = await p.check();
@@ -348,7 +348,7 @@ test('0.3: Installieren meldet Fortschritt und sperrt doppeltes Starten', async 
     const { store } = appWithMock();
     let release;
     const host = { installUpdate: (asset, k, prog) => { prog(5, 10); return new Promise(r => { release = r; }); } };
-    const fetch = async () => ({ ok: true, status: 200, json: async () => relList([{ name: 'D2-Nexus-99.0.0-Setup.exe', browser_download_url: 'https://x/n.exe', size: 10 }]) });
+    const fetch = async () => ({ ok: true, status: 200, json: async () => relList([{ name: 'D2-Nexus-99.0.0-Setup.exe', browser_download_url: 'https://x/n.exe', size: 10 }, { name: 'D2-Nexus-99.0.0-Setup.exe.sig', browser_download_url: 'https://x/n.exe.sig', size: 1 }]) });
     const u = new Updater({ store, fetch, kind: 'setup', host });
     await u.check();
     const p = u.install();

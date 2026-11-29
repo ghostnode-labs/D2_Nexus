@@ -9,6 +9,8 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { Store } = require('./backend/store');
 const { D2NexusApp, call } = require('./backend/app');
+const UPDSIG = require('./backend/updsig');   // Update-Signaturen
+const { safeExternal, sameFile } = require('./backend/extlink');   // nur https-Adressen nach draußen
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('dev.ghostnode-labs.d2nexus');
@@ -30,31 +32,23 @@ function showWin() { if (!win) return; if (win.isMinimized()) win.restore(); win
 /** Funktionen, die das Backend beim Hauptprozess aufruft */
 const host = {
     notify,
-    openUrl: url => { if (/^https:\/\/[^\s]+$/.test(String(url))) shell.openExternal(String(url)); },
+    openUrl: url => { if (safeExternal(url)) shell.openExternal(String(url)).catch(() => {}); },
     openDataDir: () => shell.openPath(app.getPath('userData')),
     restart: () => { quitting = true; app.relaunch(); app.quit(); },
     applySystem: sys => {
         try { if (process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: !!sys.autostart, args: ['--hidden'] }); } catch (e) { /* egal */ }
         if (tray) tray.setContextMenu(trayMenu());
     },
-    /** Update installieren: Windows-Installer still, portable EXE / AppImage ersetzen, dann neu starten */
-    installUpdate: async (asset, kind, progress) => {
-        const res = await fetch(asset.url, { redirect: 'follow' });
-        if (!res.ok || !res.body) throw new Error('Download fehlgeschlagen (HTTP ' + res.status + ').');
-        const file = path.join(app.getPath('temp'), asset.name);
-        const out = fs.createWriteStream(file);
-        let got = 0;
-        const total = asset.size || Number(res.headers.get('content-length')) || 0;
+    /** Update installieren: Windows-Installer still, portable EXE / AppImage ersetzen, dann neu starten.
+     *  Nur nach geprüfter Ed25519-Signatur (backend/updsig.js) – sonst wird die Datei gelöscht und nichts gestartet. */
+    installUpdate: async (asset, kind, progress, version) => {
+        let file;
         try {
-            for await (const chunk of res.body) {
-                got += chunk.length;
-                if (!out.write(chunk)) await new Promise(r => out.once('drain', r));
+            file = await UPDSIG.download({ asset, version, dir: app.getPath('temp'), progress: (got, total) => {
                 progress(got, total);
                 if (win && total) win.setProgressBar(Math.min(1, got / total));
-            }
-        } catch (e) { if (win) win.setProgressBar(-1); out.destroy(); throw e; }
-        await new Promise(r => out.end(r));
-        if (asset.size && got !== asset.size) { if (win) win.setProgressBar(-1); throw new Error('Download unvollständig – bitte erneut versuchen.'); }
+            } });
+        } catch (e) { if (win) win.setProgressBar(-1); throw e; }
         if (win) win.setProgressBar(2);
         if (kind === 'portable') {
             const exe = process.env.PORTABLE_EXECUTABLE_FILE;
@@ -84,6 +78,10 @@ function createCore() {
     core = new D2NexusApp({ dataDir, store, log: logLine, host });
 }
 
+const INDEX = path.join(__dirname, 'renderer', 'index.html');
+/** gehört die Adresse zur eigenen Oberfläche? (file://…/renderer/index.html, Abfrage/Anker egal) */
+const sameIndex = u => sameFile(u, INDEX);
+
 function createWindow() {
     const sys = core.system();
     const b = core.store.get('win.bounds', null) || {};
@@ -94,11 +92,14 @@ function createWindow() {
     });
     if (b.max) win.maximize();
     Menu.setApplicationMenu(null);
-    win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { titlebar: winOpts.titleBarOverlay ? String(TITLEBAR_H) : '0' } });
+    win.loadFile(INDEX, { query: { titlebar: winOpts.titleBarOverlay ? String(TITLEBAR_H) : '0' } });
     const hidden = process.argv.includes('--hidden') || sys.startMin;
     win.once('ready-to-show', () => { if (!hidden || !sys.tray) win.show(); });
-    win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-    win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+    win.webContents.setWindowOpenHandler(({ url }) => { if (safeExternal(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
+    // nur genau die eigene index.html (mit beliebiger ?query/#hash) – keine anderen lokalen Dateien (die bekämen sonst den Preload)
+    win.webContents.on('will-navigate', (e, url) => { if (!sameIndex(url)) { e.preventDefault(); if (safeExternal(url)) shell.openExternal(url).catch(() => {}); } });
+    win.webContents.on('will-redirect', (e, url) => { if (!sameIndex(url)) e.preventDefault(); });
+    win.webContents.on('will-attach-webview', e => e.preventDefault());
     const keep = () => { try { core.store.set('win.bounds', { ...win.getNormalBounds(), max: win.isMaximized() }); } catch (e) { /* egal */ } };
     win.on('resized', keep); win.on('moved', keep); win.on('maximize', keep); win.on('unmaximize', keep);
     win.on('close', e => {
@@ -157,7 +158,7 @@ function login() {
         loginWin.webContents.on('will-redirect', check);
         loginWin.webContents.on('will-navigate', check);
         loginWin.webContents.on('did-redirect-navigation', (e, url) => check(null, url));
-        loginWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+        loginWin.webContents.setWindowOpenHandler(({ url }) => { if (safeExternal(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
         loginWin.on('closed', () => { loginWin = null; if (!done) { done = true; resolve({ ok: false, error: 'Anmeldung abgebrochen.' }); } });
         loginWin.loadURL(start.url);
     });
@@ -205,7 +206,7 @@ app.whenReady().then(() => {
         return call(core, String(name), args);
     });
     ipcMain.handle('d2:login', e => (e.sender === (win && win.webContents) ? login() : { ok: false }));
-    ipcMain.handle('d2:open', (e, url) => { if (/^https:\/\/[^\s]+$/.test(String(url))) shell.openExternal(String(url)); return true; });
+    ipcMain.handle('d2:open', (e, url) => { if (e.sender === (win && win.webContents) && safeExternal(url)) shell.openExternal(String(url)).catch(() => {}); return true; });
     createWindow();
     createTray();
     host.applySystem(core.system());
