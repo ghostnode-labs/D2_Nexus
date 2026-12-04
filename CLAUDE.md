@@ -26,3 +26,4 @@
 - **Git is the backup for code.** Commit locally after every finished step; every push to `main` publishes a release, so push only finished, tested work. Unfinished work goes to a branch **`backup/<topic>`** (the release workflow runs on `main` only).
 - **Before risky operations** create `git branch backup/<date>-<topic>`; never force-push `main`.
 - **User data** (tags, notes, loadouts, settings, tokens) lives only in the user's app data folder – never in Git. Tokens/keys stay encrypted with Electron safeStorage. Changes to the store format must migrate on start and keep a copy of the old file.
+- **Codex (owner, 2026-12-04):** Claude stays lead for this repository; Codex works here only as a fallback when Claude's quota is used up (rules in `AGENTS.md`, own `codex/*` branches). Claude reviews and merges Codex branches before anything reaches `main`.
