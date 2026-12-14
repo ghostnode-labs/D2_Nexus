@@ -6,6 +6,12 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
 
 > D2 Nexus is not affiliated with or endorsed by Bungie. Destiny is a trademark of Bungie, Inc.
 
+## The meaning of GhostNode
+
+- **Ghost** stands for privacy, digital self-determination and independence from big tech companies.
+- **Node** stands for networking, decentralised infrastructure and independent digital nodes.
+- **Labs** stands for development, research, open source and innovation.
+
 ### New in 0.11.0 – security update
 - **Signed updates:** the app only installs an update when its GhostNode signature (Ed25519, checked against the key built into the app) matches name, version, size and checksum; anything else is deleted and refused.
 - **Electron 45** (supported release line) and a stricter content security policy (`object-src`, `base-uri`, `form-action`, `frame-src`, `worker-src`).
@@ -87,9 +93,9 @@ It talks directly to the official Bungie API. No GhostNode server is involved, a
   - Every plugin runs in its own sandboxed process (Node permission model) and only gets the rights you confirm.
   - The app draws the plugin UI itself from building blocks; plugins never inject HTML.
   - Plugins with a UI get their own menu entry under "Plugins".
-  - New rights: `destiny` (characters, inventory, milestones, vendors, clan, activity) and `ghostnode` (your GhostNode account). VRC-only rights are shown but never granted in D2 Nexus.
+  - New rights: `destiny` (characters, inventory, milestones, vendors, clan, activity) and `ghostnode` (your GhostID). VRC-only rights are shown but never granted in D2 Nexus.
 - **Shared marketplace**: "🧩 Plugins & Marktplatz" lists plugins from the GhostNode marketplace (`ghostnode-labs.dev/market.php`) with tags and game filter. The catalog is Ed25519-signed and every package is checked by size and SHA-256. You can also install `.nxp` files directly.
-- **GhostNode account** (Settings → ◈ GhostNode-Konto): sign in with your website account in the browser (OAuth PKCE, including two-factor). No ID to type in, and the sign-in stays saved (encrypted) until you sign out.
+- **GhostID** (Settings → ◈ GhostID): sign in with your GhostID in the browser (OAuth PKCE, including two-factor). No ID to type in, and the sign-in stays saved (encrypted) until you sign out.
 - **GhostNode admin panel as a plugin** (bundled, works in D2 Nexus and VRC Nexus): server overview, plugin review (approve/reject), user list with lock/unlock, audit log, D2 chat moderation and announcements. The website checks admin rights on every request.
 - The renderer-JS plugin system from 0.6.0 has been removed.
 
@@ -287,6 +293,6 @@ npm run dist   # Windows build
 | `backend/app.js` | Settings, sign-in, loadouts, tags, and the allowed IPC methods. |
 | `backend/plugins.js`, `plugin-host.js`, `nxp.js` | Plugin system (same format as VRC Nexus, see `docs/PLUGINS.md`). |
 | `backend/market.js` | Shared plugin marketplace (signed catalog). |
-| `backend/gnaccount.js` | GhostNode account sign-in (OAuth PKCE, shared with VRC Nexus). |
+| `backend/gnaccount.js` | GhostID sign-in (OAuth PKCE, shared with VRC Nexus). |
 | `plugins/src/` | Bundled plugins, packed by `node scripts/build-plugins.js`. |
 | `renderer/` | User interface: HTML, CSS and JS, no framework, strict CSP. |
