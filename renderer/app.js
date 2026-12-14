@@ -1039,7 +1039,7 @@
     }
 
     /* ---------- Einstellungen (Tabs wie bei VRC Nexus) ---------- */
-    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['gn', '◈ GhostNode-Konto'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
+    const SET_TABS = [['bungie', '🔑 Bungie-Konto'], ['general', '🎨 Allgemein'], ['notify', '🔔 Benachrichtigungen'], ['gn', '◈ GhostID'], ['system', '🖥 System & Updates'], ['about', 'ℹ Über']];
     PAGES.settings = async (first) => {
         const s = S.settings = await api('settings');
         renderNav();
@@ -1085,10 +1085,10 @@
                 + '<div class="panel" style="margin-top:14px" id="gr-panel"><div class="ptitle">// ⭐ God-Rolls & gute Rolls</div><div class="muted small">Lade …</div></div>';
         } else if (tab === 'gn') {
             const g = await api('gnStatus').catch(() => ({ connected: false }));
-            out += '<div class="panel"><div class="ptitle">// GhostNode-Konto</div>'
+            out += '<div class="panel"><div class="ptitle">// GhostID</div>'
                 + (g.connected ? '<p>✔ Verbunden als <b>' + esc(g.user ? g.user.name : '?') + '</b>' + (g.admin ? ' <span class="tag on">Admin</span>' : '') + '</p><div class="row"><button class="btn ghost" data-act="gn-refresh">⟳ Rechte neu prüfen</button><button class="btn bad" data-act="gn-logout">Abmelden</button></div>'
-                    : '<p>Melde dich mit deinem Konto von <b>ghostnode-labs.dev</b> an – im Browser, mit dem normalen Login (inkl. Zwei-Faktor). Die Anmeldung bleibt verschlüsselt gespeichert, bis du dich abmeldest.</p><button class="btn gold" data-act="gn-login">◈ Mit GhostNode anmelden</button>')
-                + '<p class="muted small" style="margin-top:12px">Wofür? Plugins mit dem Recht „GhostNode-Konto“ (z. B. das Admin-Panel) nutzen diese Anmeldung – in D2 Nexus und VRC Nexus gleich. Admin-Rechte prüft die Website bei jeder Anfrage selbst. Widerrufen geht auch auf der Website unter „API-Schlüssel“.</p></div>';
+                    : '<p>Melde dich im Browser mit deiner GhostID auf <b>ghostnode-labs.dev</b> an. Die Zwei-Faktor-Anmeldung wird unterstützt. Die Anmeldung bleibt verschlüsselt gespeichert, bis du dich abmeldest.</p><button class="btn gold" data-act="gn-login">Mit GhostID anmelden</button>')
+                + '<p class="muted small" style="margin-top:12px">Wofür? Plugins mit dem Recht „GhostID“ (z. B. das Admin-Panel) nutzen diese Anmeldung – in D2 Nexus und VRC Nexus gleich. Admin-Rechte prüft die Website bei jeder Anfrage selbst. Widerrufen geht auch auf der Website unter „API-Schlüssel“.</p></div>';
         } else if (tab === 'notify') {
             out += '<div class="panel"><div class="ptitle">// Benachrichtigungen</div>'
                 + '<label><input type="checkbox" id="st-n-xur"' + (s.notify.xur ? ' checked' : '') + '> Xûr ist da (freitags)</label><br><label><input type="checkbox" id="st-n-reset"' + (s.notify.reset ? ' checked' : '') + '> Wochen-Reset (dienstags)</label><br><label><input type="checkbox" id="st-n-friends"' + (s.notify.friends ? ' checked' : '') + '> Freunde / Clan kommen online</label><br><label><input type="checkbox" id="st-n-daily"' + (s.notify.daily ? ' checked' : '') + '> Täglicher Reset (18:00 Uhr MEZ)</label><br><label><input type="checkbox" id="st-n-post"' + (s.notify.post ? ' checked' : '') + '> Postmeister fast voll (ab 15 von 21)</label>'
