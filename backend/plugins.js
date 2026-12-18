@@ -24,7 +24,7 @@ const PERMS = {
     notify: ['🔔', 'Hinweise am PC anzeigen'],
     net: ['🌐', 'Ins Internet verbinden'],
     destiny: ['💠', 'Destiny-2-Daten lesen (Charaktere, Inventar, Woche, Händler, Clan)'],
-    ghostnode: ['◈', 'Dein GhostNode-Konto nutzen (Web-API mit deiner Anmeldung)'],
+    ghostnode: ['◈', 'Deine GhostID nutzen (Web-API mit deiner Anmeldung)'],
 };
 /** Rechte, die nur VRC Nexus kennt – erlaubt im Paket, hier aber nie erteilt */
 const FOREIGN = { chatbox: 'VRC Nexus', osc: 'VRC Nexus', game: 'VRC Nexus', vrchat: 'VRC Nexus' };
